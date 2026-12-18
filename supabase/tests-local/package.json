@@ -1,0 +1,1 @@
+{"name":"derma-db-test","private":true,"dependencies":{"@electric-sql/pglite":"0.3.14"}}

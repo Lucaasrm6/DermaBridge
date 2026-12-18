@@ -17,3 +17,8 @@ private/
 *.log
 .DS_Store
 
+
+# Local MCP configuration and linked Supabase state
+.mcp.json
+supabase/.temp/
+supabase/.branches/

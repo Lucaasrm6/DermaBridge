@@ -53,3 +53,20 @@ O classificador auxiliar usa regressão logística multiclasse regularizada com 
 Execute **pnpm test** com Node 24. O script training.mjs ajusta o modelo auxiliar sobre 48 vetores de suporte públicos do AAINA e compara com as classes dos outros 419. Obtivemos 51 acertos, 99 erros e 269 abstenções. O conjunto foi pré-selecionado pelo AAINA e não contém a quarta classe. Este ensaio não mede desempenho em usuários reais, tampouco valida diagnóstico. O ajuste experimental não é distribuído como modelo treinado. Cada instalação inicia sem exemplos pessoais.
 
 Os testes também cobrem os casos de amostra inválida, conjunto vazio, rótulo corrigido, duplicata, vetor distante e remoção. Não inclua fotos, backups de perfil, segredos, bases de treino ou certificados no Git.
+
+## Android para testes
+
+[Baixar o APK v0.3.0 na página de versões](https://github.com/Lucaasrm6/DermaBridge/releases/tag/v0.3.0). É necessário acesso ao repositório privado. O APK foi gerado do commit 8f619fe e inclui AAINA, BlazeFace, WebAssembly e o classificador pessoal. A soma SHA-256 está em SHA256SUMS.txt na mesma página.
+
+## Preparação do Supabase
+
+A migração em supabase/migrations define uma tabela opcional para avaliação da experiência de uso. Ela só aceita uma nota de 1 a 5 por versão e recurso de cada conta autenticada e não anônima. O usuário pode ler, corrigir a nota ou excluir apenas suas avaliações. Não há campo livre, foto, vetor de treino, e-mail ou classificação de pele. O vínculo com a conta ainda é dado pessoal. O APK 0.3.0 não faz chamadas ao Supabase. Uma autorização de treino local não autoriza sincronização.
+
+Para testar localmente, na raiz do repositório execute os comandos abaixo. Os testes usam PostgreSQL em memória com papéis e funções de autenticação simulados, sem tocar em projetos remotos.
+
+~~~sh
+pnpm --dir supabase/tests-local install --frozen-lockfile
+node supabase/tests-local/test.mjs
+~~~
+
+Antes de habilitar envio em versões futuras, confirmar consentimento, autenticação, retenção, políticas no servidor e exclusão dos dados da conta. Nunca colocar uma chave administrativa no APK ou no Git.
