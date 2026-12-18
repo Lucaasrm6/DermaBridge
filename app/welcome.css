@@ -1,0 +1,48 @@
+.empty,.welcome{min-height:100dvh;background:white}
+.word{display:flex;align-items:center;gap:.35em;font-size:1.42em;font-weight:800;letter-spacing:-.06em}
+.word svg{width:1.86em}
+.welcome{display:grid;place-items:center;position:relative;padding:78px 5% 44px}
+.welcome aside{position:absolute;right:5%;top:16px}
+.welcomeBox{display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:9%;width:min(1080px,100%)}
+.welcomeForm{max-width:430px;width:100%;justify-self:center}
+.welcomeForm>.word{font-size:1.7em;margin-bottom:44px}
+.welcome h1{font-size:clamp(2.15rem,3.8vw,3.25rem);margin:0 0 14px;letter-spacing:-.055em}
+.welcome form>p{margin-bottom:30px}
+.welcome label{display:block;font-size:.94em;font-weight:750;margin-bottom:19px}
+.welcome label small{display:inline;font-size:.92em;font-weight:500}
+.welcome label span{display:flex;border:1px solid #d3e0e9;border-radius:15px;padding:0 17px;gap:12px;align-items:center;background:#fbfdff;margin-top:8px;color:#678198}
+.welcome input{padding:16px 0;min-width:0;width:100%;font-weight:550;font-size:max(16px,1em);color:#102c48;outline:none}
+.welcome label span:focus-within{outline:2px solid #0284c7}
+.welcome input::placeholder{color:#71869a}
+.welcome label svg{width:20px}
+.welcome .primary{margin-top:27px;justify-content:space-between;padding-inline:24px}
+.welcome .link{font-size:.93em}
+.welcome form>small{border-top:1px solid #e2ebf1;padding-top:20px}
+.cover{position:relative;height:min(78vh,740px);min-height:580px;border-radius:40px;overflow:hidden}
+.cover img,.cover>div{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.cover>div{background:linear-gradient(transparent 49%,#032749ab);display:flex;flex-direction:column;justify-content:end;align-items:start;color:white;padding:9%}
+.cover span{display:flex;gap:10px;align-items:center;font-weight:650;font-size:.88em;border:1px solid #ffffff8c;border-radius:40px;padding:9px 15px;background:#193d5c42;backdrop-filter:blur(12px)}
+.cover h2{font-size:clamp(3rem,5vw,5rem);line-height:1.06;letter-spacing:-.06em;margin-top:18px}
+.questions h1{font-size:2.05em;line-height:1.2;margin-bottom:24px}
+progress{width:100%;accent-color:#0284c7;height:10px;margin:18px 0 26px}
+.answer{width:100%;border:1px solid #dae4ec;border-radius:15px;min-height:55px;padding:12px 15px;margin:11px 0;justify-content:space-between;text-align:left}
+.answer[aria-pressed=true]{border-color:#0284c7;background:#eaf7ff;color:#0169a2}
+.introBrand{display:none}
+@media(prefers-reduced-motion:no-preference){
+.animate-in .introBrand{display:grid;position:fixed;inset:0;background:white;place-items:center;z-index:9;animation:fade .4s 1.8s both;pointer-events:none}
+.introBrand .word{font-size:clamp(1.75rem,6vw,2.6rem);animation:rise .78s .86s both}
+.introBrand rect{animation:bars .54s both;transform-box:fill-box;transform-origin:bottom}
+.introBrand span{animation:reveal .52s 1.12s both}
+.animate-in .welcomeBox,.animate-in aside{animation:reveal .55s 1.82s both}
+@keyframes bars{from{transform:scaleY(0);opacity:0}70%{transform:scaleY(1.1)}to{transform:scaleY(1);opacity:1}}
+@keyframes rise{from{transform:translateX(37%) scale(1.6)}to{transform:translateY(-22vh)}}
+@keyframes reveal{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:none}}
+@keyframes fade{from{opacity:1}to{opacity:0;visibility:hidden}}
+}
+@media(max-width:800px){
+.welcome{padding:76px 6% 40px}.welcomeBox{display:block}.cover{display:none}
+.welcomeForm>.word{margin-bottom:46px;font-size:1.54em}
+.welcome .primary{min-height:58px}.welcome form>small{font-size:.75em}
+header .word{font-size:1.13em}nav button{padding:5px 8px}
+}
+@media(max-width:370px){.large nav button{font-size:.61em}.large header .word{font-size:.95em}}
