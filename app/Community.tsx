@@ -73,7 +73,8 @@ export function useCommunity(){
 }
 type Server=ReturnType<typeof useCommunity>
 export function CommunityStatus({cloud:c}:{cloud:Server}){
- return <section className="network"><h2>{c.status==='Offline'?<CloudOff/>:<Cloud/>} Supabase · {c.status}</h2>
+ return <section className="network"><h2>{c.status==='Offline'?<CloudOff/>:<Cloud/>} Treino coletivo</h2>
+ <p><strong>Supabase · {c.status}</strong></p>
  <p>O treino coletivo reúne uma contribuição por instalação. Há {c.centers.length} de 4 grupos com pelo menos 10 participantes. Comparações só aparecem com dois ou mais grupos.</p>
  {c.mine!==undefined&&<p>Percepção enviada · {choices[c.mine]}</p>}
  {c.message&&<p role="status">{c.message}</p>}

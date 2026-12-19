@@ -1,5 +1,6 @@
 import {useState,useEffect,useRef} from 'react'
-import {X,SwitchCamera,ImagePlus,Sun,Volume2,VolumeX,ScanFace,LoaderCircle} from 'lucide-react'
+import {X,SwitchCamera,ImagePlus,Sun,Volume2,VolumeX,Camera as Lens,LoaderCircle} from 'lucide-react'
+import {Mascot} from './Smile'
 import {Entry} from './data'
 import {classify} from './model'
 import type {FaceDetector} from '@mediapipe/tasks-vision'
@@ -107,8 +108,16 @@ export default function Camera({goal,access,close,save,reference}:{reference?:st
  {!photo&&reference&&ghost&&<img style={{opacity:.35,objectFit:"cover",height:"100%"}} src={reference} alt="Referência"/>}
  {!photo&&!failure&&<svg className="guide" viewBox="0 0 300 390"><g fill="none" stroke="white" strokeWidth="2" strokeDasharray="9 6">{area?<rect x="10" y="55" width="280" height="280" rx="24"/>:<ellipse cx="150" cy="195" rx="138" ry="184"/>}</g></svg>}
  <div className="top"><button aria-label="Fechar câmera" disabled={busy} onClick={close}><X/></button>{area?'Pinta / Área específica':'Rosto'}<button aria-label="Guia por voz" aria-pressed={voice} onClick={()=>{if(!window.speechSynthesis)return warn('Voz indisponível neste navegador.');toggle(!voice)}}>{voice?<Volume2/>:<VolumeX/>}</button></div>
- {failure&&!photo&&<div className="fallback"><ScanFace size={48}/><p>{failure}</p><button onClick={()=>repeat(retry+1)}>Tentar novamente</button><button onClick={()=>native.current?.click()}>Câmera do sistema</button></div>}
- <div className="bottom">
+ {failure&&!photo&&<div className="fallback">
+  <Mascot/>
+  <p role="status">{failure}</p>
+  {error&&<p role="alert">{error}</p>}
+  <button className="primary" onClick={()=>gallery.current?.click()}><ImagePlus/>Escolher da galeria</button>
+  <button onClick={()=>native.current?.click()}><Lens/>Câmera do sistema</button>
+  <button onClick={()=>repeat(retry+1)}>Tentar novamente</button>
+  <button onClick={()=>flip(!rear)}><SwitchCamera/>Usar câmera {rear?'frontal':'traseira'}</button>
+ </div>}
+ <div className="bottom" hidden={!!failure&&!photo}>
  {error&&<p role="alert">{error}</p>}
  {photo?<><p>{light(lux)} · {area?'Você poderá registrar sinais e medidas.':'Análise facial local com AAINA.'} Foto salva somente neste aparelho.</p>
  <button className="primary" disabled={busy} onClick={analyze}>{busy?<><LoaderCircle className="animate-spin"/>Analisando…</>:area?'Registrar sinais':'Analisar esta foto'}</button><button disabled={busy} onClick={()=>{setPhoto('');warn('')}}>Tirar outra</button></>:<>
