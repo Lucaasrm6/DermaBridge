@@ -9,7 +9,7 @@ export const catalog=[
 ]
 
 export type Spot={id:string;name:string;side:number;x:number;y:number;size?:number;alerts:string[];note:string}
-export type Entry={spot?:Spot;time:number;goal:number;image:string;area:boolean;brightness:number;vote?:number;analysis?:{zones?:number[][];vector?:number[];result:number;contrast:number;tone:number}}
+export type Entry={scan?:import('./faceScan').Scan;spot?:Spot;time:number;goal:number;image:string;area:boolean;brightness:number;vote?:number;analysis?:{zones?:number[][];vector?:number[];result:number;contrast:number;tone:number}}
 export type Profile={name:string;email:string;goal:number;skin:number;sensitive:number;pace:number;period?:'auto'|'am'|'pm'}
 export const patterns=['Acne aparente','Pele seca','Pele oleosa']
 export const skin=['Oleosa','Seca','Mista','Equilibrada','Não sei']

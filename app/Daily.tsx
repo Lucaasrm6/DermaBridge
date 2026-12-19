@@ -1,3 +1,4 @@
+import {care} from './FaceMap'
 import {dateKey,dateOf,shift,week,readLog,writeDay,Log} from './calendar'
 import {useState,useEffect} from 'react'
 import {Camera,Check,Sun,Moon,ChevronLeft,ChevronRight} from 'lucide-react'
@@ -97,6 +98,7 @@ export function Daily({profile:p,history,go,home,open}:{profile:Profile;history:
  return <div key={ids[i]} className="product"><button disabled={!today} onClick={()=>toggle(ids[i])} aria-pressed={checked}><Bottle step={r.step}/><span><b>{r.step}</b><small>{r.brand}{!home&&' · '+r.product_name}</small></span><i>{checked&&<Check size={16}/>}</i></button>
  {!home&&today&&<p>{r.why} {r.step==='Proteção Solar'?'Consulte as instruções de reaplicação no rótulo.':''}</p>}</div>})}
  {home?<button className="more" onClick={()=>go('Rotina')}>Ver rotina e histórico<ChevronRight size={17}/></button>:today&&<p>Rotina sugerida para o dia. Confira a tolerância com seu profissional. Não trate pintas com cosméticos.</p>}</section>}
+ {!home&&today&&face?.scan&&<section><h2>Cuidados do mapa facial</h2>{care(face.scan,p).map(t=><p key={t}>{t}</p>)}</section>}
  {home&&face&&<button className="row" onClick={()=>open(history.indexOf(face))}><img src={face.image} alt=""/><span>Último registro facial<br/>{when(face)} · {patterns[face.analysis!.result]||'Inconclusivo'}</span><ChevronRight/></button>}
  </div>
 }

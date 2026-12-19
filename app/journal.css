@@ -121,3 +121,21 @@ nav button[aria-current]:not(.central):before{content:'';position:absolute;top:-
  .home:not(.large) .segment{margin-top:8px}
  .home:not(.large) .hello button{margin-top:5px}
 }
+.shell.guideStart{padding-top:max(14px,env(safe-area-inset-top))}
+.guideStart .between button{margin:0}
+.steps3{display:flex;gap:10px;margin:22px auto}
+.steps3 div{display:grid;place-items:center;flex:1;border-radius:18px;padding:14px;background:#eff6fd}
+.steps3 [aria-current]{background:#085fbf;color:white}
+.steps3 svg{width:42px;height:42px;margin-bottom:10px}
+.guideStart h1{font-size:1.65em;letter-spacing:-.035em}
+.guideStart .option{line-height:1.6}
+.guideStart .primary{margin-top:22px}
+.pick[aria-disabled=true]{opacity:.55}
+.mesh{background:#eef7ff;border-radius:18px;padding:10px;margin-top:16px}
+.mesh canvas{width:100%;max-width:400px;margin:auto}
+.mesh .link{margin:0 auto}
+.faceReport h2{margin:18px 0 10px}
+.faceReport table{width:100%;font-size:.83em;text-align:right}
+.faceReport th,.faceReport td{padding:9px 4px;border-bottom:1px solid var(--line)}
+.faceReport th:first-child{text-align:left}
+.scanCTA{margin:16px 0 24px}

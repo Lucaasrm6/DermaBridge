@@ -1,22 +1,34 @@
-# DermaBridge 0.4 • Android e navegador
+# DermaBridge 0.5.0-beta.1 • Android e navegador
 
 Protótipo de acompanhamento fotográfico e rotina cosmética. Não é um dispositivo médico validado. Não detecta câncer nem descarta doenças.
 
 ## Testar
 
-[Versões no GitHub](https://github.com/Lucaasrm6/DermaBridge/releases). Android 8+ com WebView atualizado. O APK usa a mesma chave de teste da versão 0.3. A atualização preserva o armazenamento do aplicativo se instalada sem desinstalar. A câmera do navegador requer localhost ou HTTPS. O APK serve os recursos locais por uma origem virtual HTTPS e libera acesso de rede ao Auth e REST do projeto de teste.
+[Versões no GitHub](https://github.com/Lucaasrm6/DermaBridge/releases). Android 8+ com WebView atualizado. A prévia 3D usa pacote e chave de teste separados. Pode coexistir com a versão 0.4 mas não lê os dados dessa instalação. Não desinstale a versão anterior para conservar seu histórico. A câmera do navegador requer localhost ou HTTPS. O APK serve os recursos locais por uma origem virtual HTTPS e libera acesso de rede ao Auth e REST do projeto de teste.
 
 No computador use Node 24 e pnpm 11.
 
 ~~~sh
 pnpm install --frozen-lockfile
 pnpm test
-node --test calendar.test.mjs
+node --test calendar.test.mjs faceScan.test.mjs
 pnpm build
 pnpm start
 ~~~
 
 Abra http://localhost:3020. Fotos novas ficam no IndexedDB e o perfil e o progresso diário ficam no localStorage. Não há senha ou proteção contra outra pessoa com acesso ao mesmo perfil do aparelho. O histórico 0.3 é lido na ausência de dados novos e migrado na próxima gravação. Apagar os dados do aplicativo pelo Android também apaga o histórico.
+
+## Mapa facial experimental
+
+Em Foto ou Perfil, abra Mapa facial 3D. Após o aceite, registre o rosto de frente e depois virado aproximadamente 25° para cada lado. Use a mesma pessoa, sessão, câmera, distância e luz difusa, sem filtros. O aplicativo verifica o enquadramento e a pose, mas não verifica identidade. Evite misturar imagens espelhadas e não espelhadas.
+
+O [Face Landmarker do MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) roda localmente. O [modelo float16 v1](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) tem SHA-256 `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`. A malha combina 468 vértices alinhados pelo centro do rosto, rotação estimada e distância entre cantos externos dos olhos, com peso duplo para a frontal. É uma aproximação de profundidade relativa, sem escala física.
+
+Em cinco regiões são amostrados contraste local e mínimos escuros isolados em escala normalizada. A região abaixo de cada olho é comparada à bochecha do mesmo lado. O resultado usa a mediana das vistas e omite indicadores instáveis. Limiares experimentais, sem validação de precisão em diferentes peles, dispositivos ou ambientes. Não detecta poros individuais, não identifica a causa de olheiras e não deve orientar tratamento. A rotina mantém as regras cosméticas do perfil e acrescenta cuidados conservadores.
+
+A imagem frontal, a malha e os indicadores ficam no IndexedDB local, sem senha. As laterais são temporárias. Exclua o registro em Evolução. O consentimento coletivo continua separado e não inclui fotos ou malha. A exportação de produção restringe conexões externas ao Supabase do projeto.
+
+Para gerar a prévia isolada no Linux, após `pnpm build`, execute `TOOLS=/caminho/build-tools/35.0.0 PLATFORM=/caminho/platforms/android-35 KEYSTORE=/diretorio-privado/preview.jks android/preview.sh` com JDK 17 ou 21 e Python 3. Guarde a chave fora do repositório. O script cria uma chave de teste com senha pública se o arquivo não existir. Nunca use essa chave em produção.
 
 ## Fluxo
 

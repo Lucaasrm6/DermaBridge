@@ -1,4 +1,5 @@
 'use client'
+import {Guided,FaceReport} from './FaceMap'
 import {Timeline} from './Timeline'
 import {routineKey} from './calendar'
 import {useState,useEffect,useRef} from 'react'
@@ -92,6 +93,8 @@ export default function Page(){
  }}
  const mode=<button className="access" aria-label="Modo acessível, voz e texto ampliado" role="switch" aria-checked={access} onClick={()=>{toggle(!access);persist('db-access',!access);if(!access)speak('Modo acessível ativado.');else window.speechSynthesis?.cancel()}}><Accessibility/><span>Modo acessível</span><i/></button>
  const cta=<button className="primary" onClick={()=>{if(access)speak('Abrindo câmera');start()}}><Lens/>Abrir câmera<ArrowRight className="ml-auto"/></button>
+ const scanButton=<button className="compareAction scanCTA" onClick={()=>{remember(view);go('Mapa facial')}}><Lens/>Mapa facial 3D · 3 fotos<ArrowRight/></button>
+ if(view==='Mapa facial')return <main className={access?'large':''}><Guided profile={p} access={access} save={save} close={()=>go(cameraOrigin)}/></main>
  if(view==='load')return <main className="empty"/>
  if(view==='join'||view==='questions')return <Welcome {...{p,profile,step,next,edit,mode,access,msg,go,finish}} joining={view==='join'} cancel={cancelEdit}/>
  return <main className={(access?'large ':'')+(view==='Início'?'home':'')}>
@@ -104,8 +107,8 @@ export default function Page(){
  <article className="shell" key={view==="Rotina"?"Início":view}>
  {view!=='Início'&&<div className="titlebar"><button aria-label="Voltar" onClick={back}><ArrowLeft/></button><h1>{view}</h1></div>}
  {view==='Início'||view==='Rotina'?<Daily profile={p} history={list} go={go} home={view==='Início'} open={open}/>:view==='Pintas'?<SpotMap point={location} pin={locate} name={label} setName={rename} side={side} turn={turn} list={list} select={open} start={start}/>:view==='Observações'&&pending?<Observations entry={pending} save={save} cancel={()=>go('Pintas')}/>:view==='Nova foto'?<>
- <section className="focusPhoto"><div className="ask"><Mascot/><h2>Qual é o foco da foto de hoje?</h2></div><p>Para comparar, use sempre a mesma luz e o mesmo ângulo.</p><div className="choices">{goals.slice(0,3).map((g,i)=>{const Icon=icons[i];return <button key={g} aria-pressed={(focus??(p.goal===3?0:p.goal))===i} onClick={()=>setFocus(i)}><span><Icon size={21}/></span>{g}</button>})}</div>{cta}<label className="pick"><ImagePlus/>Escolher da galeria<input type="file" accept="image/*" onChange={e=>{const image=e.target.files?.[0];if(image)start(undefined,image)}}/></label></section>
- <button className="row" onClick={()=>go('Pintas')}><MapPin/>Fotografar uma pinta<ArrowRight/></button></>:view==='Perfil'?<><section className="profileCard">
+ {scanButton}<section className="focusPhoto"><div className="ask"><Mascot/><h2>Qual é o foco da foto de hoje?</h2></div><p>Para comparar, use sempre a mesma luz e o mesmo ângulo.</p><div className="choices">{goals.slice(0,3).map((g,i)=>{const Icon=icons[i];return <button key={g} aria-pressed={(focus??(p.goal===3?0:p.goal))===i} onClick={()=>setFocus(i)}><span><Icon size={21}/></span>{g}</button>})}</div>{cta}<label className="pick"><ImagePlus/>Escolher da galeria<input type="file" accept="image/*" onChange={e=>{const image=e.target.files?.[0];if(image)start(undefined,image)}}/></label></section>
+ <button className="row" onClick={()=>go('Pintas')}><MapPin/>Fotografar uma pinta<ArrowRight/></button></>:view==='Perfil'?<><section className="profileCard">{scanButton}
   <div className="between"><div><h2>{p.name}</h2><p>{p.email||'Perfil neste aparelho'}</p></div>
   <button className="link" onClick={()=>{original.current=p;editing(true);go('join')}}>Editar perfil</button></div>
   <dl>{steps.map((s,i)=><div key={s.key}><dt>{['Meu foco','Tipo de pele','Reação a produtos novos','Minha rotina'][i]}</dt><dd>{s.items[p[s.key]]}</dd></div>)}<div><dt>Abrir rotina em</dt><dd>{p.period==='am'?'Manhã':p.period==='pm'?'Noite':'Automático'}</dd></div></dl>
@@ -115,6 +118,7 @@ export default function Page(){
  {examples(list).length>0&&<button className="link" onClick={()=>{if(confirm('Retirar todas as respostas do treino e manter as fotos?'))revise(list.map(e=>({...e,vote:undefined})))}}>Limpar treinamento pessoal</button>}</section>
  <button className="link danger" onClick={remove}><Trash2/>Apagar meus dados</button></>:view==='Evolução'?<Timeline list={list} open={open} photo={()=>go('Nova foto')}/>:entry&&<>
  <p>{date(entry)} · {entry.spot?.name||goals[entry.goal]}</p>
+ {entry.scan&&<FaceReport scan={entry.scan} profile={p}/>}
  {entry.spot?<Changes key={entry.time} all={list} entry={entry} repeat={start}/>:bio?<Zones entry={entry} first={first||undefined}/>:<section><img src={entry.image} alt="Área registrada"/><p>Foto antiga sem identificação de ponto.</p></section>}
  <section className="amarelo"><h2>Para a consulta</h2><p>Perfil informado · {skin[p.skin]}<br/>Reação a produtos · {steps[2].items[p.sensitive]}</p>
  <b>Não é diagnóstico. Se uma pinta surgir, mudar ou sangrar, procure um dermatologista.</b></section>
