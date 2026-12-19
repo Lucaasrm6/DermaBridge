@@ -40,11 +40,12 @@ export function speak(text:string){
  const msg=new SpeechSynthesisUtterance(text);msg.lang='pt-BR'
  window.speechSynthesis.cancel();window.speechSynthesis.speak(msg)
 }
-export default function Camera({goal,access,close,save}:{goal:number;access:boolean;close:()=>void;save:(entry:Entry)=>void}){
+export default function Camera({goal,access,close,save,reference}:{reference?:string;goal:number;access:boolean;close:()=>void;save:(entry:Entry)=>void}){
  const video=useRef<HTMLVideoElement>(null),gallery=useRef<HTMLInputElement>(null),native=useRef<HTMLInputElement>(null)
  const [rear,flip]=useState(goal===3),[voice,toggle]=useState(access),[photo,setPhoto]=useState(''),[error,warn]=useState(''),[failure,fail]=useState(''),[ready,start]=useState(false),[retry,repeat]=useState(0)
  const [lux,setLux]=useState(-1),[face,setFace]=useState('Iniciando detector'),[busy,wait]=useState(false)
- const area=rear
+ const area=goal===3
+ const [ghost,overlay]=useState(false)
  useEffect(()=>{
  if(photo)return
  let stopped=false,stream:MediaStream|undefined,timer:number|undefined,model:FaceDetector|undefined
@@ -103,14 +104,15 @@ export default function Camera({goal,access,close,save}:{goal:number;access:bool
  }
  return <div className="camera">
  {photo?<img src={photo} alt="Prévia da captura"/>:<video ref={video} autoPlay playsInline muted style={{transform:rear?'':'scaleX(-1)'}}/>}
+ {!photo&&reference&&ghost&&<img style={{opacity:.35,objectFit:"cover",height:"100%"}} src={reference} alt="Referência"/>}
  {!photo&&!failure&&<svg className="guide" viewBox="0 0 300 390"><g fill="none" stroke="white" strokeWidth="2" strokeDasharray="9 6">{area?<rect x="10" y="55" width="280" height="280" rx="24"/>:<ellipse cx="150" cy="195" rx="138" ry="184"/>}</g></svg>}
  <div className="top"><button aria-label="Fechar câmera" disabled={busy} onClick={close}><X/></button>{area?'Pinta / Área específica':'Rosto'}<button aria-label="Guia por voz" aria-pressed={voice} onClick={()=>{if(!window.speechSynthesis)return warn('Voz indisponível neste navegador.');toggle(!voice)}}>{voice?<Volume2/>:<VolumeX/>}</button></div>
  {failure&&!photo&&<div className="fallback"><ScanFace size={48}/><p>{failure}</p><button onClick={()=>repeat(retry+1)}>Tentar novamente</button><button onClick={()=>native.current?.click()}>Câmera do sistema</button></div>}
  <div className="bottom">
  {error&&<p role="alert">{error}</p>}
- {photo?<><p>{light(lux)} · {area?'Registro visual sem classificação de pintas.':'Análise facial local com AAINA.'} Foto salva somente neste aparelho.</p>
- <button className="primary" disabled={busy} onClick={analyze}>{busy?<><LoaderCircle className="animate-spin"/>Analisando…</>:area?'Salvar registro':'Analisar esta foto'}</button><button disabled={busy} onClick={()=>{setPhoto('');warn('')}}>Tirar outra</button></>:<>
- {!failure&&<div role="status"><Sun color={lux>=68&&lux<=206?'#86efac':'#fcd34d'}/>{guide}</div>}
+ {photo?<><p>{light(lux)} · {area?'Você poderá registrar sinais e medidas.':'Análise facial local com AAINA.'} Foto salva somente neste aparelho.</p>
+ <button className="primary" disabled={busy} onClick={analyze}>{busy?<><LoaderCircle className="animate-spin"/>Analisando…</>:area?'Registrar sinais':'Analisar esta foto'}</button><button disabled={busy} onClick={()=>{setPhoto('');warn('')}}>Tirar outra</button></>:<>
+ {reference&&<button onClick={()=>overlay(!ghost)}>{ghost?"Ocultar referência":"Sobrepor foto anterior"}</button>}{!failure&&<div role="status"><Sun color={lux>=68&&lux<=206?'#86efac':'#fcd34d'}/>{guide}</div>}
  <div className="controls"><button onClick={()=>gallery.current?.click()}><ImagePlus/>Galeria</button><button className="shutter" disabled={!ready} aria-label="Capturar" onClick={()=>capture(video.current!)}/><button onClick={()=>{start(false);flip(!rear)}}><SwitchCamera/>{rear?'Frontal':'Traseira'}</button></div>
  <input type="file" hidden accept="image/*" ref={gallery} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/>
  <input type="file" hidden accept="image/*" capture="environment" ref={native} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/></>}

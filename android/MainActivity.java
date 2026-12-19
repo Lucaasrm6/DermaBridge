@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
   web.setWebViewClient(new WebViewClient(){
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !trusted(r.getUrl());}
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
-    Uri u=r.getUrl(); if(!trusted(u))return missing();
+    Uri u=r.getUrl(); if(!r.isForMainFrame() && "https".equals(u.getScheme()) && "zrhuallwkmmzzomzcelg.supabase.co".equals(u.getHost()) && u.getPort()==-1 && (u.getPath().startsWith("/auth/v1/") || u.getPath().startsWith("/rest/v1/")))return null; if(!trusted(u))return missing();
     String p=u.getPath();if(p==null||p.contains(".."))return missing();
     String file=p.equals("/")?"index.html":p.substring(1);
     String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(MimeTypeMap.getFileExtensionFromUrl(file));
@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
   });
   web.addJavascriptInterface(new Object(){@JavascriptInterface public void print(){runOnUiThread(()->((PrintManager)getSystemService(PRINT_SERVICE)).print("DermaBridge",web.createPrintDocumentAdapter("DermaBridge"),null));}},"NativePrint");
   web.setWebChromeClient(new WebChromeClient(){
+   @Override public boolean onJsConfirm(WebView v,String url,String msg,JsResult result){new android.app.AlertDialog.Builder(MainActivity.this).setMessage(msg).setPositiveButton("Confirmar",(d,i)->result.confirm()).setNegativeButton("Cancelar",(d,i)->result.cancel()).setOnCancelListener(d->result.cancel()).show();return true;}
    @Override public void onPermissionRequest(PermissionRequest r){
     if(!trusted(r.getOrigin())||!java.util.Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)){r.deny();return;}
     if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)r.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});

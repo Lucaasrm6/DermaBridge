@@ -8,7 +8,8 @@ export const catalog=[
  {step:'Proteção Solar',brand:'La Roche-Posay',product_name:'Anthelios UVMune 400 Fluido Invisível FPS 60',why:'Proteção solar para o dia a dia.'}
 ]
 
-export type Entry={time:number;goal:number;image:string;area:boolean;brightness:number;vote?:number;analysis?:{vector?:number[];result:number;contrast:number;tone:number}}
+export type Spot={id:string;name:string;side:number;x:number;y:number;size?:number;alerts:string[];note:string}
+export type Entry={spot?:Spot;time:number;goal:number;image:string;area:boolean;brightness:number;vote?:number;analysis?:{zones?:number[][];vector?:number[];result:number;contrast:number;tone:number}}
 export type Profile={name:string;email:string;goal:number;skin:number;sensitive:number;pace:number}
 export const patterns=['Acne aparente','Pele seca','Pele oleosa']
 export const skin=['Oleosa','Seca','Mista','Equilibrada','Não sei']

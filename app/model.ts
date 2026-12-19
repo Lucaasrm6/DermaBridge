@@ -65,6 +65,17 @@ export async function classify(source:HTMLCanvasElement,box:{originX:number;orig
  if(!res.ok)throw Error('Não foi possível carregar o AAINA.')
  const params=new Float64Array(await res.arrayBuffer())
  const result=predict(f,params)
- return {result,vector:normalize(f,params),contrast:Math.round(f[30]*255),tone:Math.round((f[0]-f[2])*255)}
+ const pixels=ctx.getImageData(0,0,64,64).data
+ const zones=[[32,10],[32,32],[15,36],[49,36],[32,54]].map(([x,y])=>{
+  let light=0,detail=0,red=0,n=0
+  for(let i=y-4;i<=y+4;i++)for(let j=x-5;j<=x+5;j++){
+   const k=4*(i*64+j),r=pixels[k],g=pixels[k+1],b=pixels[k+2]
+   const lum=(k:number)=>.299*pixels[k]+.587*pixels[k+1]+.114*pixels[k+2]
+   light+=lum(k);detail+=Math.hypot(lum(k)-lum(k-4),lum(k)-lum(k-256))
+   red+=r/Math.max(1,r+g+b);n++
+  }
+  return [Math.round(light/n/2.55),Math.min(100,Math.round(detail/n*3)),Math.round(100*red/n)]
+ })
+ return {result,zones,vector:normalize(f,params),contrast:Math.round(f[30]*255),tone:Math.round((f[0]-f[2])*255)}
 }
 

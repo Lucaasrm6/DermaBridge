@@ -1,0 +1,29 @@
+{
+  "research_only": true,
+  "source": "10.17632/zr7vgbcyr2.1",
+  "features": [
+    "itch",
+    "grew",
+    "hurt",
+    "changed",
+    "bleed",
+    "elevation",
+    "intercept"
+  ],
+  "weights": [
+    0.483215,
+    1.007159,
+    0.044935,
+    0.887737,
+    1.065714,
+    0.967838,
+    -1.970103
+  ],
+  "train": 812,
+  "holdout": 235,
+  "auc": 0.759,
+  "tp": 141,
+  "tn": 29,
+  "fp": 11,
+  "fn": 54
+}
