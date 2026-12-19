@@ -41,17 +41,22 @@ export function speak(text:string){
  const msg=new SpeechSynthesisUtterance(text);msg.lang='pt-BR'
  window.speechSynthesis.cancel();window.speechSynthesis.speak(msg)
 }
-export default function Camera({goal,access,close,save,reference}:{reference?:string;goal:number;access:boolean;close:()=>void;save:(entry:Entry)=>void}){
+export default function Camera({initial,goal,access,close,save,reference}:{initial?:File;reference?:string;goal:number;access:boolean;close:()=>void;save:(entry:Entry)=>void}){
  const video=useRef<HTMLVideoElement>(null),gallery=useRef<HTMLInputElement>(null),native=useRef<HTMLInputElement>(null)
  const [rear,flip]=useState(goal===3),[voice,toggle]=useState(access),[photo,setPhoto]=useState(''),[error,warn]=useState(''),[failure,fail]=useState(''),[ready,start]=useState(false),[retry,repeat]=useState(0)
  const [lux,setLux]=useState(-1),[face,setFace]=useState('Iniciando detector'),[busy,wait]=useState(false)
  const area=goal===3
+ const [importing,setImporting]=useState(!!initial)
+ const [galleryOnly,keepGallery]=useState(!!initial)
+ useEffect(()=>{
+  if(initial)void upload(initial).finally(()=>setImporting(false))
+ },[initial])
  const [ghost,overlay]=useState(false)
  useEffect(()=>{
- if(photo)return
+ if(photo||importing||galleryOnly)return
  let stopped=false,stream:MediaStream|undefined,timer:number|undefined,model:FaceDetector|undefined
  const el=video.current!
- start(false);fail('');warn('');setLux(-1);setFace('Iniciando detector')
+ start(false);fail('');setLux(-1);setFace('Iniciando detector')
  if(!area)detector().then(m=>{model=m}).catch(()=>{if(!stopped)setFace('Guia manual')})
  async function open(){
  if(!isSecureContext)return fail('A câmera ao vivo exige HTTPS ou localhost. Use a câmera do sistema ou a galeria.')
@@ -73,8 +78,8 @@ export default function Camera({goal,access,close,save,reference}:{reference?:st
  }
  open()
  return ()=>{stopped=true;clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());el.srcObject=null}
- },[rear,photo,retry])
- const guide=photo?'Foto pronta. Confira antes de analisar.':failure|| (lux<0?'Preparando câmera':lux<68?'Ambiente escuro. Procure uma luz natural.':lux>206?'Muita luz direta. Vire um pouco o rosto.':area?'Iluminação ideal. Centralize a área e clique para capturar.':face==='Rosto centralizado'||face==='Guia manual'?'Iluminação ideal. Mantenha o rosto no centro e clique para capturar.':'Iluminação ideal. '+face)
+ },[rear,photo,retry,importing,galleryOnly])
+ const guide=photo?'Foto pronta. Confira antes de continuar.':galleryOnly?(error||'Abrindo imagem'):failure|| (lux<0?'Preparando câmera':lux<68?'Ambiente escuro. Procure uma luz natural.':lux>206?'Muita luz direta. Vire um pouco o rosto.':area?'Iluminação ideal. Centralize a área e clique para capturar.':face==='Rosto centralizado'||face==='Guia manual'?'Iluminação ideal. Mantenha o rosto no centro e clique para capturar.':'Iluminação ideal. '+face)
  useEffect(()=>{if(voice)speak(guide);return ()=>window.speechSynthesis?.cancel()},[voice,guide])
  function capture(src:HTMLImageElement|HTMLVideoElement){
  if(src instanceof HTMLVideoElement&&(src.readyState<2||src.videoWidth<64||src.videoHeight<64))return warn("Aguarde a câmera ficar pronta.");const pic=frame(src);setPhoto(pic.toDataURL('image/jpeg',.8));warn('');setLux(brightness(pic))
@@ -103,28 +108,36 @@ export default function Camera({goal,access,close,save,reference}:{reference?:st
  save(entry)
  }catch(e){warn((e as Error).message||'Tente novamente.');wait(false)}
  }
- return <div className="camera">
+ return <div className={photo?"camera preview":"camera"}>
+ {importing&&<p role="status">Abrindo imagem…</p>}
  {photo?<img src={photo} alt="Prévia da captura"/>:<video ref={video} autoPlay playsInline muted style={{transform:rear?'':'scaleX(-1)'}}/>}
- {!photo&&reference&&ghost&&<img style={{opacity:.35,objectFit:"cover",height:"100%"}} src={reference} alt="Referência"/>}
- {!photo&&!failure&&<svg className="guide" viewBox="0 0 300 390"><g fill="none" stroke="white" strokeWidth="2" strokeDasharray="9 6">{area?<rect x="10" y="55" width="280" height="280" rx="24"/>:<ellipse cx="150" cy="195" rx="138" ry="184"/>}</g></svg>}
+ {!photo&&reference&&ghost&&ready&&<img style={{opacity:.35,objectFit:"cover",height:"100%"}} src={reference} alt="Referência"/>}
+ {!galleryOnly&&!importing&&!photo&&!failure&&<svg className="guide" viewBox="0 0 300 390"><g fill="none" stroke="white" strokeWidth="2" strokeDasharray="9 6">{area?<rect x="10" y="55" width="280" height="280" rx="24"/>:<ellipse cx="150" cy="195" rx="138" ry="184"/>}</g></svg>}
  <div className="top"><button aria-label="Fechar câmera" disabled={busy} onClick={close}><X/></button>{area?'Pinta / Área específica':'Rosto'}<button aria-label="Guia por voz" aria-pressed={voice} onClick={()=>{if(!window.speechSynthesis)return warn('Voz indisponível neste navegador.');toggle(!voice)}}>{voice?<Volume2/>:<VolumeX/>}</button></div>
+ {galleryOnly&&!importing&&!photo&&<div className="fallback">
+  <Mascot/><p role="alert">{error}</p>
+  <button className="primary" onClick={()=>gallery.current?.click()}><ImagePlus/>Escolher outra foto</button>
+  <button onClick={close}>Voltar</button>
+ </div>}
  {failure&&!photo&&<div className="fallback">
   <Mascot/>
   <p role="status">{failure}</p>
   {error&&<p role="alert">{error}</p>}
   <button className="primary" onClick={()=>gallery.current?.click()}><ImagePlus/>Escolher da galeria</button>
-  <button onClick={()=>native.current?.click()}><Lens/>Câmera do sistema</button>
+  {!('NativePrint' in window)&&<button onClick={()=>native.current?.click()}><Lens/>Câmera do sistema</button>}
   <button onClick={()=>repeat(retry+1)}>Tentar novamente</button>
   <button onClick={()=>flip(!rear)}><SwitchCamera/>Usar câmera {rear?'frontal':'traseira'}</button>
  </div>}
- <div className="bottom" hidden={!!failure&&!photo}>
+ <div className="bottom" hidden={importing||(galleryOnly||!!failure)&&!photo}>
  {error&&<p role="alert">{error}</p>}
  {photo?<><p>{light(lux)} · {area?'Você poderá registrar sinais e medidas.':'Análise facial local com AAINA.'} Foto salva somente neste aparelho.</p>
- <button className="primary" disabled={busy} onClick={analyze}>{busy?<><LoaderCircle className="animate-spin"/>Analisando…</>:area?'Registrar sinais':'Analisar esta foto'}</button><button disabled={busy} onClick={()=>{setPhoto('');warn('')}}>Tirar outra</button></>:<>
+ <button className="primary" disabled={busy} aria-busy={busy} onClick={analyze}>{busy?<><LoaderCircle className="animate-spin"/>Analisando…</>:area?'Registrar sinais':'Analisar esta foto'}</button><button disabled={busy} onClick={()=>{keepGallery(false);setPhoto('');warn('')}}>{galleryOnly?'Abrir câmera':'Tirar outra'}</button><button disabled={busy} onClick={()=>gallery.current?.click()}>Trocar foto</button></>:<>
  {reference&&<button onClick={()=>overlay(!ghost)}>{ghost?"Ocultar referência":"Sobrepor foto anterior"}</button>}{!failure&&<div role="status"><Sun color={lux>=68&&lux<=206?'#86efac':'#fcd34d'}/>{guide}</div>}
  <div className="controls"><button onClick={()=>gallery.current?.click()}><ImagePlus/>Galeria</button><button className="shutter" disabled={!ready} aria-label="Capturar" onClick={()=>capture(video.current!)}/><button onClick={()=>{start(false);flip(!rear)}}><SwitchCamera/>{rear?'Frontal':'Traseira'}</button></div>
+</>}
+ </div>
  <input type="file" hidden accept="image/*" ref={gallery} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/>
- <input type="file" hidden accept="image/*" capture="environment" ref={native} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/></>}
- </div></div>
+ <input type="file" hidden accept="image/*" capture="environment" ref={native} onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/>
+ </div>
 }
 

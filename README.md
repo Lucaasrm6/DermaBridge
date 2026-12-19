@@ -11,6 +11,7 @@ No computador use Node 24 e pnpm 11.
 ~~~sh
 pnpm install --frozen-lockfile
 pnpm test
+node --test calendar.test.mjs
 pnpm build
 pnpm start
 ~~~
@@ -19,11 +20,13 @@ Abra http://localhost:3020. Fotos novas ficam no IndexedDB e o perfil e o progre
 
 ## Fluxo
 
-- Crie um perfil local ou entre como visitante. Escolha um foco, tipo de pele, sensibilidade e duração da rotina.
+- Crie um perfil local ou entre como visitante. Escolha um foco, tipo de pele, sensibilidade e duração da rotina. Escolha o período inicial. O modo automático abre a noite a partir das 18h.
+- Toque em um dia da semana para consultar a rotina. Em Rotina, use as setas para voltar a semanas anteriores. Só é possível marcar o dia atual. A primeira marcação fixa a lista de produtos desse dia. O app recupera o único dia disponível na chave antiga `db-tasks`. Os demais dias sem dados aparecem vazios.
 - Marque os cuidados de manhã e noite. As sugestões são geradas por regras. Exemplos de catálogo [CeraVe](https://www.cerave.com.br/todos-os-produtos/gel-de-limpeza), [Vichy](https://www.vichy.com.br/todos-os-produtos/skincare/face-serums/ressecamento/mineral-89-booster) e [La Roche-Posay](https://www.laroche-posay.com.br/anthelios/airlicium-cores-fps80).
-- Em Foto, faça um registro frontal ou selecione uma imagem. public/skin.png é um retrato sintético. O [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) enquadra o rosto e [AAINA](https://github.com/AAINA-The-Skincare-App/AAINA-Skin-Type-Classifier) compara a aparência com três classes. A ausência de categoria equilibrada, a iluminação e a população de treino limitam a interpretação.
+- Em Foto, escolha o foco só para esse registro. Use a câmera ou abra diretamente a galeria. A data é a do registro no aplicativo. public/skin.png é um retrato sintético. O [BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) enquadra o rosto e [AAINA](https://github.com/AAINA-The-Skincare-App/AAINA-Skin-Type-Classifier) compara a aparência com três classes. A ausência de categoria equilibrada, a iluminação e a população de treino limitam a interpretação.
 - Brilho é a luminância média. Textura é o gradiente médio multiplicado por 3 e limitado a 100. Cor é a contribuição média do vermelho no RGB. As cinco janelas sobre o recorte facial são aproximadas. Não medem acne, inflamação, oleosidade nem hidratação.
 - Em Pintas, marque frente ou costas, posicione e nomeie um ponto, tire uma foto e registre mudanças observadas e diâmetro opcional, medido manualmente. Volte ao ponto e use Repetir foto para comparar. A sobreposição ajuda no alinhamento. Apenas medidas digitadas são subtraídas. O app não estima diâmetro pela foto nem determina progressão. Os avisos usam respostas ou crescimento informado. Consulte o [INCA](https://www.gov.br/inca/pt-br/assuntos/cancer/tipos/pele-melanoma/versao-para-populacao) e procure avaliação se notar sinais novos ou mudanças.
+- Em Evolução, filtre por tipo e período. Em Comparar fotos, escolha dois registros faciais ou duas fotos do mesmo ponto. Use a vista lado a lado ou deslize a divisória de sobreposição.
 - Em Evolução selecione um registro para imprimir, comparar ou apagar.
 
 ## Aprendizado e privacidade
@@ -43,6 +46,8 @@ O projeto usa apenas a chave publicável do Supabase no cliente. RLS restringe a
 Regressão logística sobre seis sintomas relatados. Apenas lesões biopsiadas, uma linha por lesão. BCC, SCC e MEL agrupados contra as demais categorias. Separação determinística por paciente. Treino com 812 lesões, teste com 235, 141 verdadeiros positivos, 29 verdadeiros negativos, 54 falsos negativos, 11 falsos positivos. AUC 0,759. Não houve treino de visão clínica com fotos. O conjunto é selecionado por biópsia, tem classes desbalanceadas e não representa o público geral. Não usar em triagem. Nenhum peso do experimento é servido ao app.
 
 ## Engenharia
+
+O histórico de rotinas fica em `app/calendar.ts` (armazenamento local por data), as imagens em `app/history.ts` (IndexedDB) e o compartilhamento voluntário em `app/Community.tsx` (Supabase). Uma futura integração com Oracle Cloud deve ficar fora dos componentes de tela e respeitar o consentimento específico para cada uso. Não há sincronização de fotos ou rotinas.
 
 - Conversão do AAINA com extract.py e o pickle original verificado, sem executar o pickle. Licença em public/AAINA-LICENSE.txt.
 - Para testar RLS em memória rode pnpm --dir supabase/tests-local install --frozen-lockfile e depois node supabase/tests-local/test.mjs e node supabase/tests-local/unified.mjs na raiz.

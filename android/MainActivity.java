@@ -60,6 +60,11 @@ public class MainActivity extends Activity {
   super.onActivityResult(id,result,data);
   if(id==7&&selection!=null){Uri u=data==null?null:data.getData();selection.onReceiveValue(result==RESULT_OK&&u!=null&&"content".equals(u.getScheme())?new Uri[]{u}:null);selection=null;}
  }
+ @Override public void onBackPressed(){
+  web.evaluateJavascript("window.dispatchEvent(new Event('derma-back',{cancelable:true}))", result -> {
+   if(!"false".equals(result))super.onBackPressed();
+  });
+ }
  @Override protected void onPause(){web.onPause();super.onPause();}
  @Override protected void onResume(){super.onResume();web.onResume();}
  @Override protected void onDestroy(){web.destroy();super.onDestroy();}

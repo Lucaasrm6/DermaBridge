@@ -47,18 +47,19 @@ export function Welcome({p,profile,step,next,edit,joining,mode,access,msg,go,fin
     go('questions')
    }}>
     <h1>{edit?'Editar perfil':<>Sua pele, <em>seu ritmo.</em></>}</h1>
-    <p>{edit?'Atualize seu nome e suas preferências.':'Crie sua rotina de cuidados e acompanhe as mudanças da sua pele com fotos.'}</p>
+    <p>{edit?'Atualize seu nome e suas preferências.':'Organize seus cuidados e acompanhe sua pele com fotos, no seu tempo.'}</p>
     <label>Como podemos te chamar?
      <span><UserRound size={21}/><input autoComplete="given-name" enterKeyHint="next" required pattern=".*\S.*" maxLength={32} placeholder="Seu nome" value={p.name} onChange={e=>profile({...p,name:e.target.value})}/></span>
     </label>
-    <button className="primary" type="submit">{edit?'Continuar':'Criar perfil'}<ArrowRight/></button>
+    <button className="primary" type="submit">{edit?'Revisar preferências':'Personalizar rotina'}<ArrowRight/></button>
+    {edit&&<button type="button" className="link" disabled={!p.name.trim()} onClick={()=>finish({...p,name:p.name.trim()})}>Salvar nome</button>}
     <button type="button" className="link" onClick={()=>{
      if(edit)return cancel()
      profile({...p,name:'Visitante'})
      next(0)
      go('questions')
     }}>{edit?'Cancelar':'Continuar como visitante'}</button>
-    <small><LockKeyhole size={15}/>Seu perfil fica neste aparelho.</small>
+    <small><LockKeyhole size={15}/>Perfil local, sem senha. Não oferece diagnóstico.</small>
    </form>:<div className="questions">
     <div className="stepper">
      <button aria-label="Voltar" onClick={()=>step?advance(step-1):go('join')}><ArrowLeft/></button>
@@ -73,8 +74,11 @@ export function Welcome({p,profile,step,next,edit,joining,mode,access,msg,go,fin
        <span className="symbol"><Icon size={21}/></span>{item}<i>{p[q.key]===i&&<Check size={16}/>}</i>
       </button>
      })}
+     {step===3&&<fieldset className="preference"><legend>Abrir a rotina em</legend>
+      <div className="segment">{(['auto','am','pm'] as const).map((period,i)=><button key={period} aria-pressed={(p.period||'auto')===period} onClick={()=>profile({...p,period})}>{['Automático','Manhã','Noite'][i]}</button>)}</div>
+      <p>No automático, a rotina da noite aparece a partir das 18h.</p></fieldset>}
     </div>
-    <button className="primary" disabled={!selected} onClick={()=>step<steps.length-1?advance(step+1):finish({...p,name:p.name.trim()})}>{step===steps.length-1?'Ver minha rotina':'Continuar'}<ArrowRight/></button>
+    <button className="primary" disabled={!selected} onClick={()=>step<steps.length-1?advance(step+1):finish({...p,name:p.name.trim()})}>{step===steps.length-1?(edit?'Salvar alterações':'Ver minha rotina'):'Continuar'}<ArrowRight/></button>
    </div>}
   </div>
  </main>

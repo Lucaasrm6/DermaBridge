@@ -9,7 +9,7 @@ function Bars(){
  </>
 }
 
-export function Mascot({happy=false}:{happy?:boolean}){
+export function Mascot({happy=false,sleepy=false}:{happy?:boolean;sleepy?:boolean}){
  const id=useId()
  const paint=(name:string)=>'url(#'+id+name+')'
  return <svg className="mascot" viewBox="0 0 300 264" aria-hidden="true">
@@ -40,8 +40,8 @@ export function Mascot({happy=false}:{happy?:boolean}){
    <ellipse cx="71" cy="139" rx="5" ry="7" fill="white"/>
    <path d="M139 45Q151 19 160 20Q169 20 192 56Q173 40 139 45Z" fill={paint('gleam')}/>
    <path d="M78 185Q150 235 227 181C208 231 106 236 78 185Z" fill="#e4ffff" opacity=".42"/>
-   {[91,209].map(x=><g key={x}><ellipse cx={x} cy="159" rx="19" ry="12" fill={paint('pink')}/><path d={'M'+(x-4)+' 157l-2 4m8-4-2 4'} stroke="#fff5f5" strokeWidth="2" strokeLinecap="round"/></g>)}
-   {happy?<path d="M93 138q11-21 22 0m70 0q11-21 22 0" fill="none" stroke="#103358" strokeWidth="7" strokeLinecap="round"/>:
+   {[91,209].map(x=><g key={x}><ellipse cx={x} cy="159" opacity=".55" rx="17" ry="10" fill={paint('pink')}/><path d={'M'+(x-4)+' 157l-2 4m8-4-2 4'} stroke="#fff5f5" strokeWidth="2" strokeLinecap="round"/></g>)}
+   {sleepy?<path d="M93 130q11 16 22 0m70 0q11 16 22 0" fill="none" stroke="#103358" strokeWidth="6" strokeLinecap="round"/>:happy?<path d="M93 138q11-21 22 0m70 0q11-21 22 0" fill="none" stroke="#103358" strokeWidth="7" strokeLinecap="round"/>:
    <g className="blink">{[105,195].map(x=><g key={x}><ellipse cx={x} cy="134" rx="10" ry="14" fill="#102d58"/><circle cx={x-3} cy="129" r="3.5" fill="white"/><circle cx={x+3} cy="140" r="1.8" fill="#7fdfff"/></g>)}</g>}
    <g transform="translate(122 144) scale(.88)"><Bars/></g>
   </g>
@@ -51,17 +51,19 @@ export function Mascot({happy=false}:{happy?:boolean}){
 export function Sky(){
  return <div className="sky" aria-hidden="true">
   <svg className="horizon" viewBox="0 0 400 140" preserveAspectRatio="none">
-   <path fill="#fff" opacity=".54" d="M0 32Q35 19 55 55Q84 51 102 80L292 82Q300 44 334 47Q349 11 400 6V140H0Z"/>
-   <path fill="#fff" opacity=".74" d="M0 58Q32 50 48 77Q72 59 110 97L300 93Q324 66 349 77Q379 44 400 53V140H0Z"/>
-   <path fill="#fafdff" d="M0 93Q36 77 77 93C173 130 305 59 400 101V140H0Z"/>
+   <circle cx="76" cy="40" r="29" fill="#ffda88"/>
+   <path fill="#fff" opacity=".88" d="M0 30Q25 12 41 38Q70 25 84 54H0ZM293 64Q305 36 332 40Q347 12 375 29Q397 22 400 40V64Z"/>
+   <path fill="#a2d6f3" d="M0 72Q72 44 170 93T400 60V140H0Z"/>
+   <path fill="#71b6e9" d="M0 78Q101 130 257 88T400 85V140H0Z"/>
+   <path fill="#fff" d="M0 92C140 136 235 64 400 104V140H0Z"/>
   </svg>
   <div className="scene">
    <svg className="orbit" viewBox="0 0 400 300">
     <g stroke="#fff" strokeWidth="2" fill="#fff" fillOpacity=".3">
-     {[[51,121,12],[104,41,6],[322,63,17],[364,190,8],[82,222,7],[342,32,4],[34,155,4]].map(([x,y,r])=>
+     {[[104,72,8],[313,103,14],[337,73,5]].map(([x,y,r])=>
      <g key={x} className="bubble"><circle cx={x} cy={y} r={r}/><circle cx={x-r*.3} cy={y-r*.36} r={r*.14} fill="#fff"/></g>)}
     </g>
-    {[[81,79,1.1],[274,38,.7],[330,221,1],[111,215,.54],[363,121,.6],[32,210,.62]].map(([x,y,r])=>
+    {[[74,114,.72],[277,66,.65]].map(([x,y,r])=>
      <g key={x} transform={'translate('+x+' '+y+') scale('+r+')'}>
       <path className="glint" d="M0-17Q2-2 14 0Q2 2 0 17Q-2 2-14 0Q-2-2 0-17Z" fill={r>=1?'#ffbc35':'white'} stroke="white" strokeWidth="2.5" strokeLinejoin="round"/>
      </g>)}
