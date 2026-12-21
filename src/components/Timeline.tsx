@@ -1,4 +1,4 @@
-import {useState} from 'react'
+import {useRef, useState} from 'react'
 import {ArrowRight, Columns2, GalleryVerticalEnd} from 'lucide-react'
 import {type Entry, goals} from '../lib/data'
 import {dateOf, dateKey, shift} from '../lib/calendar'
@@ -9,6 +9,7 @@ export const stamp = (e: Entry) =>
 
 const caption = (e: Entry) => e.spot?.name || (e.area ? 'Área específica' : goals[e.goal])
 const groupKey = (e: Entry) => e.spot?.id ?? (e.area ? '' : 'face')
+const typeBadge = (e: Entry) => (e.scan ? '3D' : e.spot ? 'Pinta' : 'Rosto')
 
 export function Timeline({
   list,
@@ -38,51 +39,72 @@ export function Timeline({
 
   if (!list.length) {
     return (
-      <section className="firstPhoto">
+      <section className="card firstPhoto">
         <Mascot />
         <h2>Seu diário em fotos</h2>
         <p>Registre a primeira foto para acompanhar sua pele ao longo do tempo.</p>
-        <button className="primary" onClick={photo}>
-          Nova foto<ArrowRight />
+        <button type="button" className="primary" onClick={photo}>
+          Nova foto <ArrowRight size={19} />
         </button>
       </section>
     )
   }
 
   return (
-    <>
-      <div className="segment">
-        {['Tudo', 'Rosto', 'Pintas'].map((k, i) => (
-          <button
-            key={k}
-            aria-pressed={i === kind}
-            onClick={() => {
-              setKind(i)
+    <div className="timelineView">
+      <div className="timelineToolbar">
+        <div className="segment">
+          {['Tudo', 'Rosto', 'Pintas'].map((k, i) => (
+            <button
+              type="button"
+              key={k}
+              aria-pressed={i === kind}
+              onClick={() => {
+                setKind(i)
+                setPair([])
+                setSelecting(false)
+              }}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+
+        <div className="timelineControls">
+          <span className="timelineCount">
+            {rows.length === 1 ? '1 foto' : `${rows.length} fotos`}
+          </span>
+          <select
+            aria-label="Período"
+            value={period}
+            onChange={e => {
+              setPeriod(+e.target.value)
               setPair([])
               setSelecting(false)
             }}
           >
-            {k}
-          </button>
-        ))}
+            <option value="0">Todo o período</option>
+            <option value="7">Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+          </select>
+          {rows.some(comparable) && (
+            <button
+              type="button"
+              className="compareToggle"
+              aria-pressed={selecting}
+              onClick={() => {
+                setSelecting(!selecting)
+                setPair([])
+              }}
+            >
+              <Columns2 size={17} />
+              <span>{selecting ? 'Cancelar' : 'Comparar'}</span>
+            </button>
+          )}
+        </div>
       </div>
-      <div className="between filters">
-        <b>{rows.length === 1 ? '1 foto' : `${rows.length} fotos`}</b>
-        <select
-          aria-label="Período"
-          value={period}
-          onChange={e => {
-            setPeriod(+e.target.value)
-            setPair([])
-            setSelecting(false)
-          }}
-        >
-          <option value="0">Todo o período</option>
-          <option value="7">Últimos 7 dias</option>
-          <option value="30">Últimos 30 dias</option>
-          <option value="90">Últimos 90 dias</option>
-        </select>
-      </div>
+
       {pair.length === 2 ? (
         <Comparison
           photos={pair}
@@ -93,29 +115,20 @@ export function Timeline({
         />
       ) : (
         <>
-          {rows.some(comparable) && (
-            <button
-              className="compareAction"
-              aria-pressed={selecting}
-              onClick={() => {
-                setSelecting(!selecting)
-                setPair([])
-              }}
-            >
-              <Columns2 />{selecting ? 'Cancelar seleção' : 'Comparar fotos'}
-            </button>
+          {selecting && !pair.length && (
+            <p className="alertBanner info" role="status">Escolha duas fotos do rosto ou do mesmo ponto.</p>
           )}
-          {selecting && !pair.length && <p role="status">Escolha duas fotos do rosto ou do mesmo ponto.</p>}
           {pair.length === 1 && (
-            <p role="status">
+            <p className="alertBanner info" role="status">
               Selecione outra foto {pair[0].spot ? 'do mesmo ponto' : 'do rosto'}. Toque na marcada para trocar a primeira.
             </p>
           )}
           {!rows.length && (
-            <section>
-              <GalleryVerticalEnd />
+            <section className="card emptyFilter">
+              <GalleryVerticalEnd size={32} />
               <h2>Nenhuma foto nesse filtro</h2>
               <button
+                type="button"
                 className="link"
                 onClick={() => {
                   setKind(0)
@@ -126,53 +139,85 @@ export function Timeline({
               </button>
             </section>
           )}
-          <div className="photos">
+          <div className="photosGrid">
             {rows.map(e => (
               <button
+                type="button"
+                className="photoCard"
                 key={e.time}
                 onClick={() => (selecting ? setPair(pair.includes(e) ? [] : [...pair, e]) : open(list.indexOf(e)))}
                 disabled={selecting && (pair.length ? groupKey(pair[0]) !== groupKey(e) : !comparable(e))}
                 aria-pressed={selecting ? pair.includes(e) : undefined}
               >
-                <img loading="lazy" alt="" src={e.image} />
-                <b>{caption(e)}</b>
-                <small>{stamp(e)}</small>
+                <div className="photoThumbWrap">
+                  <img loading="lazy" alt="" src={e.image} />
+                  <span className="photoTypeBadge">{typeBadge(e)}</span>
+                </div>
+                <div className="photoMeta">
+                  <b>{caption(e)}</b>
+                  <small>{stamp(e)}</small>
+                </div>
               </button>
             ))}
           </div>
         </>
       )}
-    </>
+    </div>
   )
 }
 
 function Comparison({photos, close}: {photos: Entry[]; close: () => void}) {
   const [split, setSplit] = useState(50)
   const [overlay, setOverlay] = useState(false)
+  const draggingRef = useRef(false)
   const ordered = [...photos].sort((a, b) => a.time - b.time)
+
+  function updateFromPointer(clientX: number, rect: DOMRect) {
+    const pct = Math.max(0, Math.min(100, ((clientX - rect.left) / Math.max(1, rect.width)) * 100))
+    setSplit(Math.round(pct))
+  }
+
   return (
-    <div className="comparison">
+    <section className="card comparison">
       <div className="between">
         <h2>Comparação</h2>
-        <button className="link" onClick={close}>Fechar</button>
+        <button type="button" className="link compact" onClick={close}>Fechar</button>
       </div>
       <div className="segment">
         {['Lado a lado', 'Sobrepor'].map((s, i) => (
-          <button key={s} aria-pressed={overlay === !!i} onClick={() => setOverlay(!!i)}>
+          <button type="button" key={s} aria-pressed={overlay === !!i} onClick={() => setOverlay(!!i)}>
             {s}
           </button>
         ))}
       </div>
       {overlay ? (
         <>
-          <div className="compare">
-            <img src={ordered[1].image} alt={stamp(ordered[1])} />
+          <div
+            className="compare"
+            onPointerDown={e => {
+              draggingRef.current = true
+              e.currentTarget.setPointerCapture(e.pointerId)
+              updateFromPointer(e.clientX, e.currentTarget.getBoundingClientRect())
+            }}
+            onPointerMove={e => {
+              if (!draggingRef.current) return
+              updateFromPointer(e.clientX, e.currentTarget.getBoundingClientRect())
+            }}
+            onPointerUp={() => {
+              draggingRef.current = false
+            }}
+            onPointerCancel={() => {
+              draggingRef.current = false
+            }}
+          >
+            <img src={ordered[1].image} alt={stamp(ordered[1])} draggable={false} />
             <img
               style={{clipPath: `inset(0 ${100 - split}% 0 0)`}}
               src={ordered[0].image}
               alt={stamp(ordered[0])}
+              draggable={false}
             />
-            <i style={{left: `${split}%`}} />
+            <i className="compareDivider" style={{left: `${split}%`}} />
           </div>
           <input
             type="range"
@@ -182,14 +227,22 @@ function Comparison({photos, close}: {photos: Entry[]; close: () => void}) {
           />
         </>
       ) : (
-        <div className="pair">
-          {ordered.map(e => <img key={e.time} src={e.image} alt={caption(e)} />)}
+        <div className="comparePair">
+          {ordered.map(e => (
+            <figure key={e.time}>
+              <img src={e.image} alt={caption(e)} />
+              <figcaption>{stamp(e)}</figcaption>
+            </figure>
+          ))}
         </div>
       )}
-      <div className="between">
-        {ordered.map(e => <small key={e.time}>{stamp(e)}</small>)}
-      </div>
-      <p>A luz e o ângulo alteram a aparência. A comparação não é um diagnóstico.</p>
-    </div>
+      {overlay && (
+        <div className="between">
+          <small><b>{stamp(ordered[0])}</b></small>
+          <small><b>{stamp(ordered[1])}</b></small>
+        </div>
+      )}
+      <p className="mutedNote">A luz e o ângulo alteram a aparência. A comparação não é um diagnóstico.</p>
+    </section>
   )
 }

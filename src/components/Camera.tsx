@@ -1,7 +1,7 @@
 import {useState, useEffect, useRef, useCallback} from 'react'
 import {
   X, SwitchCamera, ImagePlus, Sun, Volume2, VolumeX,
-  Camera as Lens, LoaderCircle, Sparkles, CheckCircle2,
+  Camera as Lens, LoaderCircle, Sparkles, CheckCircle2, Upload,
 } from 'lucide-react'
 import type {FaceDetector} from '@mediapipe/tasks-vision'
 import {Mascot} from './Smile'
@@ -131,6 +131,9 @@ export default function Camera({
 
   const area = goal === 3
   const [rear, setRear] = useState(area)
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const [deviceIndex, setDeviceIndex] = useState(-1)
+  const [dragging, setDragging] = useState(false)
   const [voice, setVoice] = useState(access)
   const [autoCapture, setAutoCapture] = useState(false)
   const [stability, setStability] = useState(0)
@@ -147,6 +150,8 @@ export default function Camera({
   const [galleryOnly, setGalleryOnly] = useState(!!initial)
   const [ghost, setGhost] = useState(false)
   const [ghostOpacity, setGhostOpacity] = useState(38)
+
+  const selectedDeviceId = deviceIndex >= 0 && devices[deviceIndex] ? devices[deviceIndex].deviceId : undefined
 
   const capture = useCallback(
     (src: HTMLImageElement | HTMLVideoElement) => {
@@ -261,6 +266,21 @@ export default function Camera({
       }
     }
 
+    async function requestStream(): Promise<MediaStream> {
+      const videoConstraints: MediaTrackConstraints = selectedDeviceId
+        ? {deviceId: {exact: selectedDeviceId}, width: {ideal: 1600}, height: {ideal: 1200}}
+        : {facingMode: {ideal: rear ? 'environment' : 'user'}, width: {ideal: 1600}, height: {ideal: 1200}}
+      try {
+        return await navigator.mediaDevices.getUserMedia({audio: false, video: videoConstraints})
+      } catch (err) {
+        const name = (err as Error).name
+        if (name === 'OverconstrainedError' || name === 'NotFoundError') {
+          return await navigator.mediaDevices.getUserMedia({audio: false, video: true})
+        }
+        throw err
+      }
+    }
+
     async function openCamera() {
       if (!isSecureContext) {
         setFailure('A câmera ao vivo exige HTTPS ou localhost. Use a câmera do sistema ou a galeria.')
@@ -271,17 +291,18 @@ export default function Camera({
         return
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: {ideal: rear ? 'environment' : 'user'},
-            width: {ideal: 1600},
-            height: {ideal: 1200},
-          },
-        })
+        stream = await requestStream()
         if (stopped) {
           stream.getTracks().forEach(t => t.stop())
           return
+        }
+        if (navigator.mediaDevices.enumerateDevices) {
+          navigator.mediaDevices
+            .enumerateDevices()
+            .then(list => {
+              if (!stopped) setDevices(list.filter(d => d.kind === 'videoinput'))
+            })
+            .catch(() => {})
         }
         el.srcObject = stream
         await el.play()
@@ -292,8 +313,8 @@ export default function Camera({
         if (!stopped) {
           setFailure(
             (e as Error).name === 'NotAllowedError'
-              ? 'Permissão negada. Libere a câmera nas configurações do aparelho e tente novamente.'
-              : 'Não foi possível abrir a câmera. Feche outros apps ou use a câmera do sistema.',
+              ? 'Permissão negada. Libere a câmera nas configurações do aparelho ou navegador e tente novamente.'
+              : 'Não foi possível abrir a câmera. Feche outros apps ou arraste uma foto aqui.',
           )
         }
       }
@@ -307,18 +328,13 @@ export default function Camera({
       stream?.getTracks().forEach(t => t.stop())
       el.srcObject = null
     }
-  }, [rear, photo, retry, importing, galleryOnly, area, sideView])
+  }, [rear, selectedDeviceId, photo, retry, importing, galleryOnly, area, sideView])
 
   const goodLight = lux >= 68 && lux <= 206
   const aligned = ready && goodLight && poseState.ready
 
-  // Track stability frames when Auto Capture is enabled.
   useEffect(() => {
-    if (!autoCapture || photo || !ready || failure) {
-      setStability(0)
-      return
-    }
-    if (!aligned) {
+    if (!autoCapture || photo || !ready || failure || !aligned) {
       setStability(0)
       return
     }
@@ -332,6 +348,20 @@ export default function Camera({
     return () => clearTimeout(id)
   }, [autoCapture, aligned, stability, photo, ready, failure, capture])
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (photo || !ready || failure || importing || galleryOnly) return
+      const active = document.activeElement
+      if (active instanceof HTMLButtonElement || active instanceof HTMLInputElement) return
+      if (event.code === 'Space' || event.code === 'Enter') {
+        event.preventDefault()
+        if (videoRef.current) capture(videoRef.current)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [photo, ready, failure, importing, galleryOnly, capture])
+
   const guide = photo
     ? 'Foto pronta. Confira antes de continuar.'
     : galleryOnly
@@ -344,7 +374,7 @@ export default function Camera({
             : lux > 206
               ? 'Muita luz direta. Vire um pouco o rosto.'
               : area
-                ? 'Iluminação ideal. Centralize a área e clique para capturar.'
+                ? 'Iluminação ideal. Centralize a área e capture.'
                 : poseState.ready
                   ? `${poseState.message}. Mantenha firme e capture.`
                   : poseState.message)
@@ -386,122 +416,171 @@ export default function Camera({
     }
   }
 
+  function switchCamera() {
+    setReady(false)
+    if (devices.length > 1) {
+      setDeviceIndex(current => (current + 1) % devices.length)
+      setRear(prev => !prev)
+    } else {
+      setRear(prev => !prev)
+    }
+  }
+
   const guideStroke = aligned ? '#34d399' : lux >= 0 && !goodLight ? '#fbbf24' : '#ffffff'
 
   return (
-    <div className={photo ? 'camera preview' : 'camera'}>
+    <div
+      className={`camera${photo ? ' preview' : ''}${dragging ? ' isDragging' : ''}`}
+      onDragOver={e => {
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={e => {
+        if (e.currentTarget === e.target) setDragging(false)
+      }}
+      onDrop={e => {
+        e.preventDefault()
+        setDragging(false)
+        const file = e.dataTransfer.files?.[0]
+        if (file) void handleUpload(file)
+      }}
+    >
       {flashing && <div className="cameraFlash" aria-hidden="true" />}
-      {importing && <p role="status">Abrindo imagem…</p>}
-      {photo ? (
-        <img src={photo} alt="Prévia da captura" />
-      ) : (
-        <video ref={videoRef} autoPlay playsInline muted style={{transform: rear ? '' : 'scaleX(-1)'}} />
-      )}
-      {!photo && reference && ghost && ready && (
-        <img
-          style={{opacity: ghostOpacity / 100, objectFit: 'cover', height: '100%'}}
-          src={reference}
-          alt="Referência"
-        />
-      )}
-      {!galleryOnly && !importing && !photo && !failure && (
-        <svg className={aligned ? 'guide aligned' : 'guide'} viewBox="0 0 300 390">
-          <g
-            fill="none"
-            stroke={guideStroke}
-            strokeWidth={aligned ? '3.5' : '2.2'}
-            strokeDasharray={aligned ? undefined : '9 6'}
-          >
-            {area ? (
-              <rect x="10" y="55" width="280" height="280" rx="24" />
-            ) : (
-              <ellipse cx="150" cy="195" rx="138" ry="184" />
-            )}
-          </g>
-        </svg>
-      )}
-      <div className="top">
-        <button aria-label="Fechar câmera" disabled={busy} onClick={close}>
-          <X />
-        </button>
-        <span className="camTitle">{area ? 'Pinta / Área específica' : guideStep || 'Rosto'}</span>
-        <div className="topActions">
-          {!photo && !failure && !area && (
-            <button
-              aria-label="Captura automática ao alinhar"
-              aria-pressed={autoCapture}
-              className={autoCapture ? 'autoBtn active' : 'autoBtn'}
-              onClick={() => setAutoCapture(!autoCapture)}
+
+      <div className="cameraStage">
+        {importing && <p className="camStatusBadge" role="status">Abrindo imagem…</p>}
+        {photo ? (
+          <img src={photo} alt="Prévia da captura" />
+        ) : (
+          <video ref={videoRef} autoPlay playsInline muted style={{transform: rear ? '' : 'scaleX(-1)'}} />
+        )}
+        {!photo && reference && ghost && ready && (
+          <img
+            className="ghostOverlay"
+            style={{opacity: ghostOpacity / 100}}
+            src={reference}
+            alt="Referência"
+          />
+        )}
+        {!galleryOnly && !importing && !photo && !failure && (
+          <svg className={aligned ? 'guide aligned' : 'guide'} viewBox="0 0 300 390" aria-hidden="true">
+            <g
+              fill="none"
+              stroke={guideStroke}
+              strokeWidth={aligned ? '3.5' : '2.2'}
+              strokeDasharray={aligned ? undefined : '9 6'}
             >
-              <Sparkles size={17} />
-              <span>Auto</span>
-            </button>
-          )}
-          <button
-            aria-label="Guia por voz"
-            aria-pressed={voice}
-            onClick={() => {
-              if (!window.speechSynthesis) {
-                setError('Voz indisponível neste navegador.')
-                return
-              }
-              setVoice(!voice)
-            }}
-          >
-            {voice ? <Volume2 /> : <VolumeX />}
+              {area ? (
+                <rect x="10" y="55" width="280" height="280" rx="24" />
+              ) : (
+                <ellipse cx="150" cy="195" rx="138" ry="184" />
+              )}
+            </g>
+          </svg>
+        )}
+
+        <div className="camTop">
+          <button type="button" aria-label="Fechar câmera" disabled={busy} onClick={close}>
+            <X size={20} />
           </button>
+          <span className="camTitle">{area ? 'Pinta / Área específica' : guideStep || 'Rosto'}</span>
+          <div className="camTopActions">
+            {!photo && !failure && !area && (
+              <button
+                type="button"
+                aria-label="Captura automática ao alinhar"
+                aria-pressed={autoCapture}
+                className={autoCapture ? 'autoBtn active' : 'autoBtn'}
+                onClick={() => setAutoCapture(!autoCapture)}
+              >
+                <Sparkles size={16} />
+                <span>Auto</span>
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Guia por voz"
+              aria-pressed={voice}
+              onClick={() => {
+                if (!window.speechSynthesis) {
+                  setError('Voz indisponível neste navegador.')
+                  return
+                }
+                setVoice(!voice)
+              }}
+            >
+              {voice ? <Volume2 size={19} /> : <VolumeX size={19} />}
+            </button>
+          </div>
         </div>
+
+        {!photo && !failure && !galleryOnly && !importing && (
+          <div className="hudChips" aria-hidden="true">
+            <span className={lux < 0 ? 'chip' : goodLight ? 'chip ok' : 'chip warn'}>
+              <Sun size={14} />
+              {lux < 0 ? 'Medindo luz…' : `${lightLabel(lux)} (${lux})`}
+            </span>
+            {!area && (
+              <span className={poseState.ready ? 'chip ok' : 'chip'}>
+                <CheckCircle2 size={14} />
+                {poseState.message}
+              </span>
+            )}
+          </div>
+        )}
+
+        {dragging && (
+          <div className="dropOverlay">
+            <Upload size={36} />
+            <b>Solte a foto para analisar</b>
+          </div>
+        )}
+
+        {galleryOnly && !importing && !photo && (
+          <div className="fallback">
+            <Mascot />
+            <p role="alert">{error}</p>
+            <button type="button" className="primary" onClick={() => galleryRef.current?.click()}>
+              <ImagePlus size={19} /> Escolher outra foto
+            </button>
+            <button type="button" onClick={close}>Voltar</button>
+          </div>
+        )}
+
+        {failure && !photo && (
+          <div className="fallback">
+            <Mascot />
+            <p role="status">{failure}</p>
+            {error && <p role="alert">{error}</p>}
+            <button type="button" className="primary" onClick={() => galleryRef.current?.click()}>
+              <ImagePlus size={19} /> Escolher da galeria
+            </button>
+            <button type="button" onClick={() => nativeRef.current?.click()}>
+              <Lens size={19} /> Câmera do sistema
+            </button>
+            <button type="button" onClick={() => setRetry(retry + 1)}>Tentar novamente</button>
+            <button type="button" onClick={switchCamera}>
+              <SwitchCamera size={18} /> Trocar câmera
+            </button>
+          </div>
+        )}
       </div>
 
-      {!photo && !failure && !galleryOnly && !importing && (
-        <div className="hudChips" aria-hidden="true">
-          <span className={lux < 0 ? 'chip' : goodLight ? 'chip ok' : 'chip warn'}>
-            <Sun size={14} />
-            {lux < 0 ? 'Medindo luz…' : lightLabel(lux)}
-          </span>
-          {!area && (
-            <span className={poseState.ready ? 'chip ok' : 'chip'}>
-              <CheckCircle2 size={14} />
-              {poseState.message}
-            </span>
-          )}
+      <aside className="cameraPanel" hidden={importing || ((galleryOnly || !!failure) && !photo)}>
+        <div className="panelHeaderDesktop">
+          <b>{area ? 'Captura de pinta' : guideStep || 'Leitor facial ao vivo'}</b>
+          <small>
+            {photo
+              ? 'Confira nitidez e luz antes de salvar.'
+              : 'Use Espaço/Enter para capturar ou arraste uma foto do computador.'}
+          </small>
         </div>
-      )}
 
-      {galleryOnly && !importing && !photo && (
-        <div className="fallback">
-          <Mascot />
-          <p role="alert">{error}</p>
-          <button className="primary" onClick={() => galleryRef.current?.click()}>
-            <ImagePlus />Escolher outra foto
-          </button>
-          <button onClick={close}>Voltar</button>
-        </div>
-      )}
+        {error && <p className="camError" role="alert">{error}</p>}
 
-      {failure && !photo && (
-        <div className="fallback">
-          <Mascot />
-          <p role="status">{failure}</p>
-          {error && <p role="alert">{error}</p>}
-          <button className="primary" onClick={() => galleryRef.current?.click()}>
-            <ImagePlus />Escolher da galeria
-          </button>
-          <button onClick={() => nativeRef.current?.click()}>
-            <Lens />Câmera do sistema
-          </button>
-          <button onClick={() => setRetry(retry + 1)}>Tentar novamente</button>
-          <button onClick={() => setRear(!rear)}>
-            <SwitchCamera />Usar câmera {rear ? 'frontal' : 'traseira'}
-          </button>
-        </div>
-      )}
-
-      <div className="bottom" hidden={importing || ((galleryOnly || !!failure) && !photo)}>
-        {error && <p role="alert">{error}</p>}
         {photo ? (
-          <>
-            <p>
+          <div className="previewActions">
+            <p className="camHint">
               {instruction || (
                 <>
                   {lightLabel(lux)} ·{' '}
@@ -510,10 +589,10 @@ export default function Camera({
                 </>
               )}
             </p>
-            <button className="primary" disabled={busy} aria-busy={busy} onClick={() => void analyze()}>
+            <button type="button" className="primary" disabled={busy} aria-busy={busy} onClick={() => void analyze()}>
               {busy ? (
                 <>
-                  <LoaderCircle className="animate-spin" />Analisando…
+                  <LoaderCircle size={19} className="animate-spin" /> Analisando…
                 </>
               ) : area ? (
                 'Registrar sinais'
@@ -523,25 +602,28 @@ export default function Camera({
                 'Analisar esta foto'
               )}
             </button>
-            <button
-              disabled={busy}
-              onClick={() => {
-                setGalleryOnly(false)
-                setPhoto('')
-                setError('')
-              }}
-            >
-              {galleryOnly ? 'Abrir câmera' : 'Tirar outra'}
-            </button>
-            <button disabled={busy} onClick={() => galleryRef.current?.click()}>
-              Trocar foto
-            </button>
-          </>
+            <div className="previewSecondary">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setGalleryOnly(false)
+                  setPhoto('')
+                  setError('')
+                }}
+              >
+                {galleryOnly ? 'Abrir câmera' : 'Tirar outra'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => galleryRef.current?.click()}>
+                Trocar foto
+              </button>
+            </div>
+          </div>
         ) : (
-          <>
+          <div className="liveActions">
             {reference && (
               <div className="ghostControls">
-                <button onClick={() => setGhost(!ghost)}>
+                <button type="button" onClick={() => setGhost(!ghost)}>
                   {ghost ? 'Ocultar referência' : 'Sobrepor foto anterior'}
                 </button>
                 {ghost && (
@@ -558,21 +640,27 @@ export default function Camera({
                 )}
               </div>
             )}
+
             {!failure && (
-              <div role="status">
-                <Sun color={goodLight ? '#86efac' : '#fcd34d'} />
-                {autoCapture && aligned
-                  ? `Mantendo posição… ${Math.min(100, Math.round(((stability + 1) / AUTO_FRAMES) * 100))}%`
-                  : instruction && aligned
-                    ? instruction
-                    : guide}
+              <div className="camLiveStatus" role="status">
+                <Sun size={18} color={goodLight ? '#86efac' : '#fcd34d'} />
+                <span>
+                  {autoCapture && aligned
+                    ? `Mantendo posição… ${Math.min(100, Math.round(((stability + 1) / AUTO_FRAMES) * 100))}%`
+                    : instruction && aligned
+                      ? instruction
+                      : guide}
+                </span>
               </div>
             )}
+
             <div className="controls">
-              <button onClick={() => galleryRef.current?.click()}>
-                <ImagePlus />Galeria
+              <button type="button" onClick={() => galleryRef.current?.click()}>
+                <ImagePlus size={20} />
+                <span>Galeria</span>
               </button>
               <button
+                type="button"
                 className={aligned ? 'shutter aligned' : 'shutter'}
                 disabled={!ready}
                 aria-label="Capturar"
@@ -587,18 +675,14 @@ export default function Camera({
                   />
                 )}
               </button>
-              <button
-                onClick={() => {
-                  setReady(false)
-                  setRear(!rear)
-                }}
-              >
-                <SwitchCamera />{rear ? 'Frontal' : 'Traseira'}
+              <button type="button" onClick={switchCamera}>
+                <SwitchCamera size={20} />
+                <span>{devices.length > 1 ? `Câm. ${((deviceIndex + 1) % devices.length) + 1}` : rear ? 'Frontal' : 'Traseira'}</span>
               </button>
             </div>
-          </>
+          </div>
         )}
-      </div>
+      </aside>
 
       <input
         type="file"

@@ -30,3 +30,16 @@ export function writeDay(storage:Storage,key:string,record:RoutineDay):Log {
  storage.setItem(routineKey,JSON.stringify(log))
  return log
 }
+export function streakCount(log:Log,todayKey:string):number {
+ const hasDone=(key:string)=>(log[key]?.done.length||0)>0
+ let cursor=hasDone(todayKey)?todayKey:shift(todayKey,-1)
+ let streak=0
+ while(hasDone(cursor)){
+  streak++
+  cursor=shift(cursor,-1)
+ }
+ return streak
+}
+export function activeDaysCount(log:Log):number {
+ return Object.values(log).filter(entry=>(entry?.done.length||0)>0).length
+}

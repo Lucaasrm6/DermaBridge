@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {week, shift, readLog, writeDay} from '../src/lib/calendar.ts'
+import {week, shift, readLog, writeDay, streakCount, activeDaysCount} from '../src/lib/calendar.ts'
 
 test('Semana local começa na segunda e cruza ano e dia bissexto', () => {
   assert.deepEqual(
@@ -20,4 +20,17 @@ test('Preserva dia legado e separa registros de manhã e noite', () => {
   assert.deepEqual(readLog(storage)['2026-12-29'], record)
   assert.deepEqual(readLog(storage)['2026-12-28'].done, ['dayGel'])
   assert.equal(data.get('db-tasks'), old)
+})
+
+test('Calcula sequência consecutiva e dias ativos corretamente', () => {
+  const log = {
+    '2026-11-29': {done: ['dayGel']},
+    '2026-11-30': {done: ['dayGel', 'nightGel']},
+    '2026-12-01': {done: ['dayGel']},
+    '2026-12-02': {done: []},
+  }
+  assert.equal(streakCount(log, '2026-12-01'), 3)
+  assert.equal(streakCount(log, '2026-12-02'), 3)
+  assert.equal(streakCount(log, '2026-12-03'), 0)
+  assert.equal(activeDaysCount(log), 3)
 })

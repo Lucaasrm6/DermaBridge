@@ -1,15 +1,17 @@
 import {useState, useEffect, useRef, useCallback} from 'react'
 import {
-  Accessibility, ArrowLeft, ArrowRight, Camera as Lens, Droplets, Feather,
-  ChartNoAxesCombined, House, Moon, Printer, Sparkles, CalendarCheck, Sun, Trash2,
-  CircleDotDashed, FileText, MapPin, ImagePlus,
+  Accessibility, ArrowRight, Camera as Lens, CircleDotDashed, Download,
+  Droplets, Feather, FileText, ImagePlus, MapPin, Moon, Printer, ScanFace,
+  Sparkles, Sun, Trash2, Upload,
 } from 'lucide-react'
-import {loadJournal, syncJournal, clearJournal} from './storage/journal'
+import {loadJournal, syncJournal, clearJournal, replaceJournal} from './storage/journal'
+import {downloadBackup, exportBackup, parseBackup} from './storage/backup'
 import {applyTheme, keys, readAccessible, readProfile, readTheme, writeJson, type ThemeMode} from './storage/prefs'
 import {routineKey} from './lib/calendar'
 import {type Spot, type Entry, type Profile, skin, goals} from './lib/data'
-import {BACK_EVENT, titles, type View} from './navigation'
+import {BACK_EVENT, type View} from './navigation'
 import {hideSplash, setNativeTheme} from './native'
+import {AppShell} from './components/AppShell'
 import {CommunityStatus, Share, useCommunity} from './components/Community'
 import {ConfirmDialog, type ConfirmOptions} from './components/ConfirmDialog'
 import {Daily, Zones} from './components/Daily'
@@ -18,16 +20,9 @@ import {Feedback, examples} from './components/Feedback'
 import {Mascot} from './components/Smile'
 import {SpotMap, Changes, Observations} from './components/Spots'
 import {Timeline} from './components/Timeline'
-import {Brand, Welcome, steps, blank} from './components/Welcome'
+import {Toast, type ToastTone} from './components/Toast'
+import {Welcome, steps, blank} from './components/Welcome'
 import Camera, {speak} from './components/Camera'
-
-const NAV_TABS: {view: View; label: string; Icon: typeof House}[] = [
-  {view: 'home', label: 'Início', Icon: House},
-  {view: 'routine', label: 'Rotina', Icon: CalendarCheck},
-  {view: 'newPhoto', label: 'Foto', Icon: Lens},
-  {view: 'spots', label: 'Pintas', Icon: MapPin},
-  {view: 'evolution', label: 'Evolução', Icon: ChartNoAxesCombined},
-]
 
 const FOCUS_ICONS = [Droplets, Sun, Feather, CircleDotDashed]
 
@@ -35,6 +30,7 @@ const formatDateTime = (e: Entry) =>
   new Date(e.time).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})
 
 type PendingConfirm = ConfirmOptions & {action: () => void}
+type ToastState = {message: string; tone: ToastTone} | null
 
 export default function App() {
   const [view, setView] = useState<View>('load')
@@ -58,9 +54,16 @@ export default function App() {
   const [activeSpot, setActiveSpot] = useState<Spot>()
   const [pendingEntry, setPendingEntry] = useState<Entry>()
   const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null)
+  const [toast, setToast] = useState<ToastState>(null)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [dropActive, setDropActive] = useState(false)
 
   const originalProfile = useRef(blank)
   const cloud = useCommunity()
+
+  const notify = useCallback((message: string, tone: ToastTone = 'ok') => {
+    setToast({message, tone})
+  }, [])
 
   const applyView = useCallback((nextView: View) => {
     if (nextView === 'newPhoto' && view !== 'camera') setPhotoFocus(undefined)
@@ -100,6 +103,11 @@ export default function App() {
     [view, go],
   )
 
+  const openScan3d = useCallback(() => {
+    setCameraOrigin(view)
+    go('faceMap')
+  }, [view, go])
+
   const openEntry = useCallback(
     (index: number) => {
       setResultOrigin(view)
@@ -126,6 +134,7 @@ export default function App() {
     setSelectedIndex(0)
     setPendingEntry(undefined)
     applyView('result')
+    notify(entry.scan ? 'Mapa facial 3D salvo!' : entry.spot ? 'Registro de pinta salvo!' : 'Análise facial salva!')
   }
 
   function cancelEdit() {
@@ -217,8 +226,16 @@ export default function App() {
     try {
       localStorage.setItem(keys.theme, next)
     } catch {
-      // Ignore storage failure for non-critical UI preference.
+      // Non-critical UI preference.
     }
+  }
+
+  function toggleAccess() {
+    const next = !accessible
+    setAccessible(next)
+    persistPref(keys.accessible, next)
+    if (next) speak('Modo acessível ativado.')
+    else window.speechSynthesis?.cancel()
   }
 
   function finishProfile(data: Profile) {
@@ -226,6 +243,45 @@ export default function App() {
     persistPref(keys.profile, data)
     setEditing(false)
     go('home')
+    notify('Perfil salvo com sucesso!')
+  }
+
+  async function handleExportBackup() {
+    setBackupBusy(true)
+    try {
+      const blob = await exportBackup(profile, entries)
+      await downloadBackup(blob)
+      notify('Backup local exportado!')
+    } catch (e) {
+      notify((e as Error).message || 'Não foi possível exportar o backup.', 'warn')
+    } finally {
+      setBackupBusy(false)
+    }
+  }
+
+  async function handleImportBackup(file?: File) {
+    if (!file) return
+    setBackupBusy(true)
+    try {
+      const payload = await parseBackup(file)
+      const restored = await replaceJournal(payload.entries)
+      setEntries(restored)
+      setJournalReady(true)
+      setJournalError('')
+      writeJson(routineKey, payload.routineLog)
+      if (payload.profile) {
+        setProfile(payload.profile)
+        persistPref(keys.profile, payload.profile)
+      }
+      setAccessible(payload.accessible)
+      persistPref(keys.accessible, payload.accessible)
+      setSelectedIndex(0)
+      notify(`Backup restaurado (${restored.length} ${restored.length === 1 ? 'foto' : 'fotos'}).`)
+    } catch (e) {
+      notify((e as Error).message || 'Backup inválido.', 'warn')
+    } finally {
+      setBackupBusy(false)
+    }
   }
 
   async function eraseAllData() {
@@ -255,6 +311,7 @@ export default function App() {
     setSelectedIndex(0)
     setStep(0)
     go('join')
+    notify('Todos os dados locais foram apagados.', 'info')
   }
 
   const entry = entries[selectedIndex]
@@ -262,34 +319,27 @@ export default function App() {
     ? entries.filter(e => !e.spot && e.time <= entry.time && e.area === entry.area && e.goal === entry.goal).at(-1)
     : undefined
 
-  const accessToggle = (
-    <button
-      className="access"
-      aria-label="Modo acessível, voz e texto ampliado"
-      role="switch"
-      aria-checked={accessible}
-      onClick={() => {
-        const next = !accessible
-        setAccessible(next)
-        persistPref(keys.accessible, next)
-        if (next) speak('Modo acessível ativado.')
-        else window.speechSynthesis?.cancel()
-      }}
-    >
-      <Accessibility />
-      <span>Modo acessível</span>
-      <i />
-    </button>
-  )
-
-  const themeToggle = (
-    <button
-      className="themeBtn"
-      aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-      onClick={toggleTheme}
-    >
-      {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-    </button>
+  const welcomeControls = (
+    <>
+      <button
+        type="button"
+        className="iconBtn"
+        aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+        onClick={toggleTheme}
+      >
+        {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+      </button>
+      <button
+        type="button"
+        className="iconBtn accessIcon"
+        role="switch"
+        aria-checked={accessible}
+        aria-label="Modo acessível, voz e texto ampliado"
+        onClick={toggleAccess}
+      >
+        <Accessibility size={19} />
+      </button>
+    </>
   )
 
   if (view === 'load') return <main className="empty" />
@@ -298,49 +348,36 @@ export default function App() {
     return (
       <main className={accessible ? 'large' : ''}>
         <Guided profile={profile} access={accessible} save={saveEntry} close={() => go(cameraOrigin)} />
+        {toast && <Toast message={toast.message} tone={toast.tone} onDone={() => setToast(null)} />}
       </main>
     )
   }
 
   if (view === 'join' || view === 'questions') {
     return (
-      <Welcome
-        p={profile}
-        profile={setProfile}
-        step={step}
-        next={setStep}
-        edit={editing}
-        joining={view === 'join'}
-        mode={<div className="flex items-center gap-2">{themeToggle}{accessToggle}</div>}
-        access={accessible}
-        msg={storageWarning}
-        go={go}
-        finish={finishProfile}
-        cancel={cancelEdit}
-      />
+      <>
+        <Welcome
+          p={profile}
+          profile={setProfile}
+          step={step}
+          next={setStep}
+          edit={editing}
+          joining={view === 'join'}
+          mode={welcomeControls}
+          access={accessible}
+          msg={storageWarning}
+          go={go}
+          finish={finishProfile}
+          cancel={cancelEdit}
+        />
+        {toast && <Toast message={toast.message} tone={toast.tone} onDone={() => setToast(null)} />}
+      </>
     )
   }
 
-  const activeNavTab: View =
-    view === 'result' || view === 'summary'
-      ? entry?.spot ? 'spots' : 'evolution'
-      : view === 'observations' ? 'spots' : view
-
-  const scanButton = (
-    <button
-      className="compareAction scanCTA"
-      onClick={() => {
-        setCameraOrigin(view)
-        go('faceMap')
-      }}
-    >
-      <Lens />Mapa facial 3D · 3 fotos<ArrowRight />
-    </button>
-  )
-
-  return (
-    <main className={(accessible ? 'large ' : '') + (view === 'home' ? 'home' : '')}>
-      {view === 'camera' ? (
+  if (view === 'camera') {
+    return (
+      <main className={accessible ? 'large' : ''}>
         <Camera
           initial={initialFile}
           goal={activeSpot ? 3 : photoFocus ?? (profile.goal === 3 ? 0 : profile.goal)}
@@ -356,231 +393,327 @@ export default function App() {
             }
           }}
         />
-      ) : (
-        <>
-          <header>
-            <div className="wrap flex items-center justify-between">
-              <button onClick={() => go('home')}><Brand /></button>
-              <nav aria-label="Navegação principal">
-                {NAV_TABS.map(({view: tabView, label, Icon}) => (
-                  <button
-                    key={tabView}
-                    className={tabView === 'newPhoto' ? 'central' : ''}
-                    aria-current={activeNavTab === tabView ? 'page' : undefined}
-                    onClick={() => go(tabView)}
-                  >
-                    <Icon size={21} />
-                    {label}
-                  </button>
-                ))}
-              </nav>
-              <div className="flex items-center gap-2">
-                {themeToggle}
-                {accessToggle}
-                <button aria-label="Abrir perfil" className="account" onClick={() => go('profile')}>
-                  {profile.name.slice(0, 1).toUpperCase()}
-                </button>
+      </main>
+    )
+  }
+
+  const activeTab: View =
+    view === 'result' || view === 'summary'
+      ? entry?.spot ? 'spots' : 'evolution'
+      : view === 'observations' ? 'spots' : view
+
+  const selectedFocus = photoFocus ?? (profile.goal === 3 ? 0 : profile.goal)
+
+  return (
+    <main>
+      <AppShell
+        view={view}
+        activeTab={activeTab}
+        profileName={profile.name}
+        theme={theme}
+        accessible={accessible}
+        journalError={journalError}
+        storageWarning={storageWarning}
+        go={go}
+        goBack={goBack}
+        onToggleTheme={toggleTheme}
+        onToggleAccess={toggleAccess}
+      >
+        {(view === 'home' || view === 'routine') && (
+          <Daily
+            profile={profile}
+            history={entries}
+            go={go}
+            home={view === 'home'}
+            open={openEntry}
+            onScan3d={openScan3d}
+            onRoutineDone={msg => notify(msg)}
+          />
+        )}
+
+        {view === 'spots' && (
+          <SpotMap
+            point={spotPoint}
+            pin={setSpotPoint}
+            name={spotName}
+            setName={setSpotName}
+            side={spotSide}
+            turn={setSpotSide}
+            list={entries}
+            select={openEntry}
+            start={startCamera}
+          />
+        )}
+
+        {view === 'observations' && pendingEntry && (
+          <Observations entry={pendingEntry} save={saveEntry} cancel={() => go('spots')} />
+        )}
+
+        {view === 'newPhoto' && (
+          <div className="focusStudio">
+            <section className="card focusPhotoCard">
+              <div className="ask">
+                <Mascot />
+                <div>
+                  <span className="eyebrow">Análise facial local</span>
+                  <h2>Qual é o foco da foto de hoje?</h2>
+                </div>
               </div>
+              <p>Para comparar ao longo do tempo, use sempre a mesma luz natural e o mesmo ângulo.</p>
+              <div className="choices">
+                {goals.slice(0, 3).map((g, i) => {
+                  const Icon = FOCUS_ICONS[i]
+                  return (
+                    <button
+                      type="button"
+                      key={g}
+                      aria-pressed={selectedFocus === i}
+                      onClick={() => setPhotoFocus(i)}
+                    >
+                      <span className="choiceIcon"><Icon size={20} /></span>
+                      <span>{g}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  if (accessible) speak('Abrindo câmera')
+                  startCamera()
+                }}
+              >
+                <Lens size={20} /> Abrir câmera ao vivo <ArrowRight size={19} />
+              </button>
+              <label
+                className={`dropPick${dropActive ? ' isDragging' : ''}`}
+                onDragOver={e => {
+                  e.preventDefault()
+                  setDropActive(true)
+                }}
+                onDragLeave={() => setDropActive(false)}
+                onDrop={e => {
+                  e.preventDefault()
+                  setDropActive(false)
+                  const image = e.dataTransfer.files?.[0]
+                  if (image) startCamera(undefined, image)
+                }}
+              >
+                <ImagePlus size={19} />
+                <span>Escolher ou arrastar imagem do aparelho</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => {
+                    const image = e.target.files?.[0]
+                    if (image) startCamera(undefined, image)
+                  }}
+                />
+              </label>
+            </section>
+
+            <div className="focusSide">
+              <button type="button" className="card featureActionCard blue" onClick={openScan3d}>
+                <span className="featureActionIcon"><ScanFace size={26} /></span>
+                <div>
+                  <span className="badge info">Experimental</span>
+                  <h3>Mapa facial 3D · 3 fotos</h3>
+                  <p>Captura guiada frontal e laterais com malha interativa de 468 vértices e textura por região.</p>
+                </div>
+                <ArrowRight size={20} />
+              </button>
+
+              <button type="button" className="card featureActionCard teal" onClick={() => go('spots')}>
+                <span className="featureActionIcon"><MapPin size={26} /></span>
+                <div>
+                  <span className="badge ok">Corporal</span>
+                  <h3>Fotografar uma pinta</h3>
+                  <p>Marque frente ou costas, sobreponha a foto anterior e anote diâmetro manual.</p>
+                </div>
+                <ArrowRight size={20} />
+              </button>
             </div>
-          </header>
+          </div>
+        )}
 
-          {journalError && <p className="warning" role="alert">{journalError}</p>}
-          {storageWarning && <p className="warning" role="alert">{storageWarning}</p>}
-
-          <article className="shell" key={view === 'routine' ? 'home' : view}>
-            {view !== 'home' && (
-              <div className="titlebar">
-                <button aria-label="Voltar" onClick={goBack}><ArrowLeft /></button>
-                <h1>{titles[view]}</h1>
-              </div>
-            )}
-
-            {(view === 'home' || view === 'routine') && (
-              <Daily profile={profile} history={entries} go={go} home={view === 'home'} open={openEntry} />
-            )}
-
-            {view === 'spots' && (
-              <SpotMap
-                point={spotPoint}
-                pin={setSpotPoint}
-                name={spotName}
-                setName={setSpotName}
-                side={spotSide}
-                turn={setSpotSide}
-                list={entries}
-                select={openEntry}
-                start={startCamera}
-              />
-            )}
-
-            {view === 'observations' && pendingEntry && (
-              <Observations entry={pendingEntry} save={saveEntry} cancel={() => go('spots')} />
-            )}
-
-            {view === 'newPhoto' && (
-              <>
-                {scanButton}
-                <section className="focusPhoto">
-                  <div className="ask">
-                    <Mascot />
-                    <h2>Qual é o foco da foto de hoje?</h2>
-                  </div>
-                  <p>Para comparar, use sempre a mesma luz e o mesmo ângulo.</p>
-                  <div className="choices">
-                    {goals.slice(0, 3).map((g, i) => {
-                      const Icon = FOCUS_ICONS[i]
-                      const selectedFocus = photoFocus ?? (profile.goal === 3 ? 0 : profile.goal)
-                      return (
-                        <button key={g} aria-pressed={selectedFocus === i} onClick={() => setPhotoFocus(i)}>
-                          <span><Icon size={21} /></span>
-                          {g}
-                        </button>
-                      )
-                    })}
+        {view === 'profile' && (
+          <div className="profileGrid">
+            <div className="profileCol">
+              <section className="card profileCard">
+                <div className="between">
+                  <div>
+                    <span className="eyebrow">Perfil local</span>
+                    <h2>{profile.name}</h2>
+                    <p>{profile.email || 'Dados salvos apenas neste aparelho'}</p>
                   </div>
                   <button
-                    className="primary"
+                    type="button"
+                    className="link compact"
                     onClick={() => {
-                      if (accessible) speak('Abrindo câmera')
-                      startCamera()
+                      originalProfile.current = profile
+                      setEditing(true)
+                      go('join')
                     }}
                   >
-                    <Lens />Abrir câmera<ArrowRight className="ml-auto" />
+                    Editar perfil
                   </button>
-                  <label className="pick">
-                    <ImagePlus />Escolher da galeria
+                </div>
+                <dl>
+                  {steps.map((s, i) => (
+                    <div key={s.key}>
+                      <dt>{['Meu foco', 'Tipo de pele', 'Reação a produtos novos', 'Minha rotina'][i]}</dt>
+                      <dd>{s.items[profile[s.key]]}</dd>
+                    </div>
+                  ))}
+                  <div>
+                    <dt>Abrir rotina em</dt>
+                    <dd>{profile.period === 'am' ? 'Manhã' : profile.period === 'pm' ? 'Noite' : 'Automático'}</dd>
+                  </div>
+                  <div>
+                    <dt>Aparência</dt>
+                    <dd>
+                      <button type="button" className="link compact inlineTheme" onClick={toggleTheme}>
+                        {theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
+                        {theme === 'dark' ? 'Tema escuro (mudar para claro)' : 'Tema claro (mudar para escuro)'}
+                      </button>
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="card backupCard">
+                <span className="eyebrow">Portabilidade offline</span>
+                <h2>Backup local</h2>
+                <p>
+                  Exporte perfil, calendário de rotina e fotos em um arquivo <code>.json</code> para transferir entre
+                  PC, tablet e celular sem enviar nada para a nuvem.
+                </p>
+                <div className="backupActions">
+                  <button type="button" className="primary" disabled={backupBusy} onClick={() => void handleExportBackup()}>
+                    <Download size={18} /> Exportar backup
+                  </button>
+                  <label className="dropPick">
+                    <Upload size={18} />
+                    <span>Importar backup (.json)</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="application/json,.json"
+                      disabled={backupBusy}
                       onChange={e => {
-                        const image = e.target.files?.[0]
-                        if (image) startCamera(undefined, image)
+                        const file = e.target.files?.[0]
+                        e.target.value = ''
+                        if (file) {
+                          setConfirmState({
+                            title: 'Restaurar backup local?',
+                            message:
+                              'As fotos e o calendário atuais neste aparelho serão substituídos pelos dados do arquivo selecionado.',
+                            confirmLabel: 'Importar backup',
+                            action: () => void handleImportBackup(file),
+                          })
+                        }
                       }}
                     />
                   </label>
-                </section>
-                <button className="row" onClick={() => go('spots')}>
-                  <MapPin />Fotografar uma pinta<ArrowRight />
-                </button>
-              </>
-            )}
+                </div>
+              </section>
+            </div>
 
-            {view === 'profile' && (
-              <>
-                <section className="profileCard">
-                  {scanButton}
-                  <div className="between">
-                    <div>
-                      <h2>{profile.name}</h2>
-                      <p>{profile.email || 'Perfil neste aparelho'}</p>
-                    </div>
-                    <button
-                      className="link"
-                      onClick={() => {
-                        originalProfile.current = profile
-                        setEditing(true)
-                        go('join')
-                      }}
-                    >
-                      Editar perfil
-                    </button>
-                  </div>
-                  <dl>
-                    {steps.map((s, i) => (
-                      <div key={s.key}>
-                        <dt>{['Meu foco', 'Tipo de pele', 'Reação a produtos novos', 'Minha rotina'][i]}</dt>
-                        <dd>{s.items[profile[s.key]]}</dd>
-                      </div>
-                    ))}
-                    <div>
-                      <dt>Abrir rotina em</dt>
-                      <dd>{profile.period === 'am' ? 'Manhã' : profile.period === 'pm' ? 'Noite' : 'Automático'}</dd>
-                    </div>
-                    <div>
-                      <dt>Aparência</dt>
-                      <dd>
-                        <button className="link inlineTheme" onClick={toggleTheme}>
-                          {theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
-                          {theme === 'dark' ? 'Tema escuro (toque para claro)' : 'Tema claro (toque para escuro)'}
-                        </button>
-                      </dd>
-                    </div>
-                  </dl>
-                </section>
+            <div className="profileCol">
+              <CommunityStatus cloud={cloud} />
 
-                <CommunityStatus cloud={cloud} />
+              <section className="card">
+                <h2>Aprendizado pessoal</h2>
+                <p>
+                  {examples(entries).length} registros autorizados. A cada alteração, o modelo usa até 48 exemplos
+                  distintos mais recentes. Apenas o treino coletivo, autorizado à parte, transmite dados.
+                </p>
+                {examples(entries).length > 0 && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() =>
+                      setConfirmState({
+                        title: 'Limpar treinamento pessoal?',
+                        message: 'Suas respostas de treino serão removidas, mantendo todas as fotos no diário.',
+                        confirmLabel: 'Limpar treino',
+                        danger: true,
+                        action: () => {
+                          updateEntries(entries.map(e => ({...e, vote: undefined})))
+                          notify('Treinamento pessoal limpo.', 'info')
+                        },
+                      })
+                    }
+                  >
+                    Limpar treinamento pessoal
+                  </button>
+                )}
+              </section>
 
-                <section>
-                  <h2>Aprendizado pessoal</h2>
-                  <p>
-                    {examples(entries).length} registros autorizados. A cada alteração, o modelo usa até 48 exemplos
-                    distintos mais recentes. Apenas o treino coletivo, autorizado à parte, transmite dados.
-                  </p>
-                  {examples(entries).length > 0 && (
-                    <button
-                      className="link"
-                      onClick={() =>
-                        setConfirmState({
-                          title: 'Limpar treinamento pessoal?',
-                          message: 'Suas respostas de treino serão removidas, mantendo todas as fotos no diário.',
-                          confirmLabel: 'Limpar treino',
-                          danger: true,
-                          action: () => updateEntries(entries.map(e => ({...e, vote: undefined}))),
-                        })
-                      }
-                    >
-                      Limpar treinamento pessoal
-                    </button>
-                  )}
-                </section>
+              <section className="card">
+                <h2>Sobre e licenças</h2>
+                <p>
+                  DermaBridge 0.7.0 · Acompanhamento fotográfico e rotina cosmética para celular, tablet e computador.
+                  Não substitui avaliação médica.
+                </p>
+                <details>
+                  <summary>Componentes de código aberto</summary>
+                  <p>Classificador local AAINA (licença MIT, ver public/AAINA-LICENSE.txt).</p>
+                  <p>Detecção facial e malha 3D: MediaPipe Tasks Vision (Apache 2.0).</p>
+                </details>
+              </section>
 
-                <section>
-                  <h2>Sobre e licenças</h2>
-                  <p>DermaBridge 0.6.0 · Acompanhamento fotográfico e rotina cosmética. Não substitui avaliação médica.</p>
-                  <details>
-                    <summary>Componentes de código aberto</summary>
-                    <p>Classificador local AAINA (licença MIT, ver public/AAINA-LICENSE.txt).</p>
-                    <p>Detecção facial e malha 3D: MediaPipe Tasks Vision (Apache 2.0).</p>
-                  </details>
-                </section>
+              <button
+                type="button"
+                className="link danger"
+                onClick={() =>
+                  setConfirmState({
+                    title: 'Apagar todos os dados?',
+                    message:
+                      'Perfil, fotos, rotina e histórico pessoal deste aparelho serão apagados permanentemente.',
+                    confirmLabel: 'Apagar tudo',
+                    danger: true,
+                    action: () => void eraseAllData(),
+                  })
+                }
+              >
+                <Trash2 size={18} /> Apagar meus dados
+              </button>
+            </div>
+          </div>
+        )}
 
-                <button
-                  className="link danger"
-                  onClick={() =>
-                    setConfirmState({
-                      title: 'Apagar todos os dados?',
-                      message:
-                        'Perfil, fotos, rotina e histórico pessoal deste aparelho serão apagados permanentemente.',
-                      confirmLabel: 'Apagar tudo',
-                      danger: true,
-                      action: () => void eraseAllData(),
-                    })
-                  }
-                >
-                  <Trash2 />Apagar meus dados
-                </button>
-              </>
-            )}
+        {view === 'evolution' && (
+          <Timeline list={entries} open={openEntry} photo={() => go('newPhoto')} />
+        )}
 
-            {view === 'evolution' && (
-              <Timeline list={entries} open={openEntry} photo={() => go('newPhoto')} />
-            )}
-
-            {(view === 'result' || view === 'summary') && entry && (
-              <>
-                <p>{formatDateTime(entry)} · {entry.spot?.name || goals[entry.goal]}</p>
-                {entry.scan && <FaceReport scan={entry.scan} profile={profile} />}
+        {(view === 'result' || view === 'summary') && entry && (
+          <div className="resultWrapper">
+            <p className="resultStamp">
+              {formatDateTime(entry)} · <b>{entry.spot?.name || goals[entry.goal]}</b>
+            </p>
+            <div className="resultGrid">
+              <div className="resultPrimary">
+                {entry.scan && <FaceReport scan={entry.scan} profile={profile} layout="mesh" />}
                 {entry.spot ? (
                   <Changes key={entry.time} all={entries} entry={entry} repeat={startCamera} />
                 ) : entry.analysis ? (
-                  <Zones entry={entry} first={firstFace} />
+                  <Zones entry={entry} first={firstFace} layout="visual" />
                 ) : (
-                  <section>
-                    <img src={entry.image} alt="Área registrada" />
+                  <section className="card">
+                    <img className="samplePhoto" src={entry.image} alt="Área registrada" />
                     <p>Foto antiga sem identificação de ponto.</p>
                   </section>
                 )}
-                <section className="amarelo">
+              </div>
+
+              <div className="resultAside">
+                {entry.scan && <FaceReport scan={entry.scan} profile={profile} layout="details" />}
+                {!entry.spot && entry.analysis && (
+                  <Zones entry={entry} first={firstFace} layout="metrics" />
+                )}
+
+                <section className="card calloutWarn">
                   <h2>Para a consulta</h2>
                   <p>
                     Perfil informado · {skin[profile.skin]}<br />
@@ -588,53 +721,63 @@ export default function App() {
                   </p>
                   <b>Não é diagnóstico. Se uma pinta surgir, mudar ou sangrar, procure um dermatologista.</b>
                 </section>
+
                 {view === 'result' ? (
                   <>
-                    <Share key={`group${entry.time}`} entry={entry} cloud={cloud} />
+                    <div className="resultActions">
+                      {!entry.area && (
+                        <button type="button" className="primary" onClick={() => go('routine')}>
+                          <Sparkles size={19} /> Ver minha rotina
+                        </button>
+                      )}
+                      <button type="button" className="secondaryBtn" onClick={() => go('summary')}>
+                        <FileText size={18} /> Resumo de evolução
+                      </button>
+                      <button
+                        type="button"
+                        className="link danger"
+                        onClick={() =>
+                          setConfirmState({
+                            title: 'Excluir esta foto?',
+                            message:
+                              'A foto e sua resposta pessoal serão removidas. Para retirar a contribuição coletiva, acesse Perfil.',
+                            confirmLabel: 'Excluir foto',
+                            danger: true,
+                            action: () => {
+                              updateEntries(entries.filter(e => e !== entry))
+                              setSelectedIndex(0)
+                              go('evolution')
+                              notify('Foto excluída do histórico.', 'info')
+                            },
+                          })
+                        }
+                      >
+                        <Trash2 size={17} /> Excluir foto
+                      </button>
+                    </div>
+
                     <Feedback
                       key={entry.time}
                       entry={entry}
                       history={entries}
-                      save={vote => updateEntries(entries.map(e => (e === entry ? {...e, vote} : e)))}
+                      save={vote => {
+                        updateEntries(entries.map(e => (e === entry ? {...e, vote} : e)))
+                        notify(vote === undefined ? 'Resposta retirada do treino.' : 'Exemplo salvo no modelo local.')
+                      }}
                     />
-                    {!entry.area && (
-                      <button className="primary" onClick={() => go('routine')}>
-                        <Sparkles />Ver minha rotina
-                      </button>
-                    )}
-                    <button className="link" onClick={() => go('summary')}>
-                      <FileText />Resumo de evolução
-                    </button>
-                    <button
-                      className="link danger"
-                      onClick={() =>
-                        setConfirmState({
-                          title: 'Excluir esta foto?',
-                          message:
-                            'A foto e sua resposta pessoal serão removidas. Para retirar a contribuição coletiva, acesse Perfil.',
-                          confirmLabel: 'Excluir foto',
-                          danger: true,
-                          action: () => {
-                            updateEntries(entries.filter(e => e !== entry))
-                            setSelectedIndex(0)
-                            go('evolution')
-                          },
-                        })
-                      }
-                    >
-                      <Trash2 />Excluir foto
-                    </button>
+
+                    <Share key={`group${entry.time}`} entry={entry} cloud={cloud} />
                   </>
                 ) : (
-                  <button className="primary" onClick={() => window.print()}>
-                    <Printer />Imprimir ou salvar em PDF
+                  <button type="button" className="primary" onClick={() => window.print()}>
+                    <Printer size={19} /> Imprimir ou salvar em PDF
                   </button>
                 )}
-              </>
-            )}
-          </article>
-        </>
-      )}
+              </div>
+            </div>
+          </div>
+        )}
+      </AppShell>
 
       <ConfirmDialog
         options={confirmState}
@@ -645,6 +788,8 @@ export default function App() {
         }}
         onCancel={() => setConfirmState(null)}
       />
+
+      {toast && <Toast message={toast.message} tone={toast.tone} onDone={() => setToast(null)} />}
     </main>
   )
 }

@@ -144,6 +144,42 @@ export function syncJournal(previous: Entry[], next: Entry[]) {
   return job
 }
 
+export async function blobUrlToDataUrl(imageUrl: string): Promise<string> {
+  if (imageUrl.startsWith('data:')) return imageUrl
+  let blob = blobs.get(imageUrl)
+  if (!blob) {
+    const response = await fetch(imageUrl)
+    if (!response.ok) throw new Error('Não foi possível ler a imagem para backup.')
+    blob = await response.blob()
+  }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('Falha ao converter imagem para backup.'))
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler imagem.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+export async function replaceJournal(entries: Entry[]): Promise<Entry[]> {
+  const db = await open()
+  const storedList = entries.map(toStored)
+  const tx = db.transaction([LEGACY_STORE, STORE], 'readwrite')
+  const store = tx.objectStore(STORE)
+  store.clear()
+  for (const stored of storedList) store.put(stored)
+  tx.objectStore(LEGACY_STORE).clear()
+  await done(tx)
+  localStorage.removeItem(LEGACY_LOCAL_KEY)
+  for (const url of blobs.keys()) URL.revokeObjectURL(url)
+  blobs.clear()
+  const readTx = db.transaction(STORE, 'readonly')
+  const rows = await result(readTx.objectStore(STORE).getAll() as IDBRequest<StoredEntry[]>)
+  return rows.sort((a, b) => b.time - a.time).map(toEntry)
+}
+
 export async function clearJournal() {
   const db = await open()
   const tx = db.transaction([LEGACY_STORE, STORE], 'readwrite')

@@ -1,6 +1,7 @@
 import {
   ArrowLeft, ArrowRight, Check, CircleHelp, CircleDotDashed, Clock3, CloudSun,
-  Droplet, Droplets, Feather, Heart, Leaf, LockKeyhole, Moon, Timer, UserRound, Wind,
+  Droplet, Droplets, Feather, Heart, Leaf, LockKeyhole, Moon, ScanFace, ShieldCheck,
+  Sparkles, Timer, UserRound, Wind,
 } from 'lucide-react'
 import type {ReactNode} from 'react'
 import {Mascot, Sky, Smile} from './Smile'
@@ -71,135 +72,156 @@ export function Welcome({
 
   return (
     <main className={`welcome ${joining ? 'joining' : 'survey'}${access ? ' large' : ''}`}>
-      <div className="welcomeTop">
-        <Brand />
-        {mode}
+      <div className="welcomeHero">
+        <div className="welcomeHeroBrand">
+          <Brand />
+        </div>
+        <Sky />
+        <div className="welcomePills" aria-hidden="true">
+          <span><ShieldCheck size={16} /> 100% local no aparelho</span>
+          <span><ScanFace size={16} /> Mapa facial 3D</span>
+          <span><Sparkles size={16} /> Rotina e pintas</span>
+        </div>
       </div>
-      <Sky />
-      <div className="welcomeForm">
-        {msg && <p role="alert">{msg}</p>}
-        {joining ? (
-          <form
-            onSubmit={e => {
-              e.preventDefault()
-              if (!p.name.trim()) return
-              next(0)
-              go('questions')
-            }}
-          >
-            <h1>{edit ? 'Editar perfil' : <>Sua pele, <em>seu ritmo.</em></>}</h1>
-            <p>
-              {edit
-                ? 'Atualize seu nome e suas preferências.'
-                : 'Organize seus cuidados e acompanhe sua pele com fotos, no seu tempo.'}
-            </p>
-            <label>
-              Como podemos te chamar?
-              <span>
-                <UserRound size={21} />
-                <input
-                  autoComplete="given-name"
-                  enterKeyHint="next"
-                  required
-                  pattern=".*\S.*"
-                  maxLength={32}
-                  placeholder="Seu nome"
-                  value={p.name}
-                  onChange={e => profile({...p, name: e.target.value})}
-                />
-              </span>
-            </label>
-            <button className="primary" type="submit">
-              {edit ? 'Revisar preferências' : 'Personalizar rotina'}
-              <ArrowRight />
-            </button>
-            {edit && (
-              <button
-                type="button"
-                className="link"
-                disabled={!p.name.trim()}
-                onClick={() => finish({...p, name: p.name.trim()})}
-              >
-                Salvar nome
-              </button>
-            )}
-            <button
-              type="button"
-              className="link"
-              onClick={() => {
-                if (edit) return cancel()
-                profile({...p, name: 'Visitante'})
+
+      <div className="welcomePanel">
+        <div className="welcomeTop">
+          <span className="welcomeTopBrand"><Brand /></span>
+          <div className="welcomeTopActions">{mode}</div>
+        </div>
+
+        <div className="welcomeForm">
+          {msg && <p className="alertBanner warn" role="alert">{msg}</p>}
+          {joining ? (
+            <form
+              onSubmit={e => {
+                e.preventDefault()
+                if (!p.name.trim()) return
                 next(0)
                 go('questions')
               }}
             >
-              {edit ? 'Cancelar' : 'Continuar como visitante'}
-            </button>
-            <small><LockKeyhole size={15} />Perfil local, sem senha. Não oferece diagnóstico.</small>
-          </form>
-        ) : (
-          <div className="questions">
-            <div className="stepper">
-              <button aria-label="Voltar" onClick={() => (step ? advance(step - 1) : go('join'))}>
-                <ArrowLeft />
+              <h1>{edit ? 'Editar perfil' : <>Sua pele, <em>seu ritmo.</em></>}</h1>
+              <p>
+                {edit
+                  ? 'Atualize seu nome e suas preferências.'
+                  : 'Organize seus cuidados diários e acompanhe sua pele no celular, tablet ou computador.'}
+              </p>
+              <label className="fieldLabel">
+                Como podemos te chamar?
+                <span className="inputBox">
+                  <UserRound size={20} />
+                  <input
+                    autoComplete="given-name"
+                    enterKeyHint="next"
+                    required
+                    pattern=".*\S.*"
+                    maxLength={32}
+                    placeholder="Seu nome"
+                    value={p.name}
+                    onChange={e => profile({...p, name: e.target.value})}
+                  />
+                </span>
+              </label>
+              <button className="primary" type="submit">
+                {edit ? 'Revisar preferências' : 'Personalizar rotina'}
+                <ArrowRight size={20} />
               </button>
-              <div className="track">
-                {steps.map(({key}, i) => (
-                  <i key={key} className={i <= step ? 'filled' : ''} />
-                ))}
-              </div>
-              <span aria-live="polite">{step + 1} de {steps.length}</span>
-            </div>
-            <div key={q.key} className="prompt">
-              <div className="ask">
-                <Mascot happy={selected} />
-                <h1 aria-live="polite">{q.title}</h1>
-              </div>
-              {q.items.map((item, i) => {
-                const Icon = q.icons[i]
-                return (
-                  <button
-                    key={item}
-                    aria-pressed={p[q.key] === i}
-                    className="answer"
-                    onClick={() => profile({...p, [q.key]: i})}
-                  >
-                    <span className="symbol"><Icon size={21} /></span>
-                    {item}
-                    <i>{p[q.key] === i && <Check size={16} />}</i>
-                  </button>
-                )
-              })}
-              {step === 3 && (
-                <fieldset className="preference">
-                  <legend>Abrir a rotina em</legend>
-                  <div className="segment">
-                    {(['auto', 'am', 'pm'] as const).map((period, i) => (
-                      <button
-                        key={period}
-                        aria-pressed={(p.period || 'auto') === period}
-                        onClick={() => profile({...p, period})}
-                      >
-                        {['Automático', 'Manhã', 'Noite'][i]}
-                      </button>
-                    ))}
-                  </div>
-                  <p>No automático, a rotina da noite aparece a partir das 18h.</p>
-                </fieldset>
+              {edit && (
+                <button
+                  type="button"
+                  className="link"
+                  disabled={!p.name.trim()}
+                  onClick={() => finish({...p, name: p.name.trim()})}
+                >
+                  Salvar nome
+                </button>
               )}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  if (edit) return cancel()
+                  profile({...p, name: 'Visitante'})
+                  next(0)
+                  go('questions')
+                }}
+              >
+                {edit ? 'Cancelar' : 'Continuar como visitante'}
+              </button>
+              <small className="welcomeFootnote">
+                <LockKeyhole size={15} />Perfil local, sem senha. Não oferece diagnóstico.
+              </small>
+            </form>
+          ) : (
+            <div className="questions">
+              <div className="stepper">
+                <button type="button" className="iconBtn" aria-label="Voltar" onClick={() => (step ? advance(step - 1) : go('join'))}>
+                  <ArrowLeft size={20} />
+                </button>
+                <div className="track">
+                  {steps.map(({key}, i) => (
+                    <i key={key} className={i <= step ? 'filled' : ''} />
+                  ))}
+                </div>
+                <span aria-live="polite">{step + 1} de {steps.length}</span>
+              </div>
+              <div key={q.key} className="prompt">
+                <div className="ask">
+                  <Mascot happy={selected} />
+                  <h1 aria-live="polite">{q.title}</h1>
+                </div>
+                <div className="answerList">
+                  {q.items.map((item, i) => {
+                    const Icon = q.icons[i]
+                    return (
+                      <button
+                        type="button"
+                        key={item}
+                        aria-pressed={p[q.key] === i}
+                        className="answer"
+                        onClick={() => profile({...p, [q.key]: i})}
+                      >
+                        <span className="symbol"><Icon size={21} /></span>
+                        <span className="answerText">{item}</span>
+                        <i className="checkRing">{p[q.key] === i && <Check size={15} />}</i>
+                      </button>
+                    )
+                  })}
+                </div>
+                {step === 3 && (
+                  <fieldset className="preference">
+                    <legend>Abrir a rotina em</legend>
+                    <div className="segment">
+                      {(['auto', 'am', 'pm'] as const).map((period, i) => (
+                        <button
+                          type="button"
+                          key={period}
+                          aria-pressed={(p.period || 'auto') === period}
+                          onClick={() => profile({...p, period})}
+                        >
+                          {['Automático', 'Manhã', 'Noite'][i]}
+                        </button>
+                      ))}
+                    </div>
+                    <p>No automático, a rotina da noite aparece a partir das 18h.</p>
+                  </fieldset>
+                )}
+              </div>
+              <button
+                type="button"
+                className="primary"
+                disabled={!selected}
+                onClick={() =>
+                  step < steps.length - 1 ? advance(step + 1) : finish({...p, name: p.name.trim()})
+                }
+              >
+                {step === steps.length - 1 ? (edit ? 'Salvar alterações' : 'Ver minha rotina') : 'Continuar'}
+                <ArrowRight size={20} />
+              </button>
             </div>
-            <button
-              className="primary"
-              disabled={!selected}
-              onClick={() =>
-                step < steps.length - 1 ? advance(step + 1) : finish({...p, name: p.name.trim()})
-              }
-            >
-              {step === steps.length - 1 ? (edit ? 'Salvar alterações' : 'Ver minha rotina') : 'Continuar'}
-              <ArrowRight />
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </main>
   )
