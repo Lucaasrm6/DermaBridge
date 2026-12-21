@@ -30,6 +30,12 @@ export async function setupNative() {
   await StatusBar.setStyle({style: Style.Light}).catch(() => {})
 }
 
+export function setNativeTheme(dark: boolean) {
+  if (!isNative) return
+  void StatusBar.setStyle({style: dark ? Style.Dark : Style.Light}).catch(() => {})
+  void StatusBar.setBackgroundColor({color: dark ? '#0b1929' : '#dff3ff'}).catch(() => {})
+}
+
 export function hideSplash() {
   if (isNative) void SplashScreen.hide({fadeOutDuration: 200}).catch(() => {})
 }

@@ -5,6 +5,7 @@ import './styles/style.css'
 import './styles/welcome.css'
 import './styles/mobile.css'
 import './styles/journal.css'
+import './styles/polish.css'
 import App from './App'
 import {setupNative} from './native'
 

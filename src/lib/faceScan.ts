@@ -33,6 +33,47 @@ export function pose(yaw:number,previous:Sample[]){
  if(previous.length===2&&yaw*previous[1].yaw>=0)return 'Esse lado já foi registrado. Vire para o outro lado.'
 }
 
+export type LivePose={ready:boolean;message:string;yaw?:number}
+
+export async function preloadLandmarker(){
+ await (loading??=load()).catch(()=>{loading=undefined})
+}
+
+export async function livePoseCheck(canvas:HTMLCanvasElement,previous:Sample[]):Promise<LivePose>{
+ const model=await (loading??=load()).catch(()=>{
+  loading=undefined
+  return undefined
+ })
+ if(!model)return {ready:true,message:'Guia manual'}
+ const result=model.detect(canvas)
+ const marks=result.faceLandmarks[0],m=result.facialTransformationMatrixes[0]?.data
+ if(result.faceLandmarks.length!==1||!m||marks.length!==478){
+  return {ready:false,message:'Enquadre um único rosto'}
+ }
+ const deg=180/Math.PI
+ const yaw=Math.atan2(m[8],m[10])*deg
+ const roll=Math.atan2(m[1],m[0])*deg
+ const pitch=Math.atan2(-m[9],Math.hypot(m[8],m[10]))*deg
+ if(![yaw,roll,pitch].every(Number.isFinite)||Math.abs(roll)>12||Math.abs(pitch)>18){
+  return {ready:false,message:'Nivele a cabeça na altura dos olhos',yaw:Math.round(yaw)}
+ }
+ const guidance=pose(yaw,previous)
+ if(guidance){
+  const short=guidance.includes('frente')
+   ?'Olhe mais de frente'
+   :guidance.includes('outro lado')
+    ?'Vire para o lado oposto'
+    :guidance.includes('Volte')
+     ?'Volte um pouco para o centro'
+     :`Gire mais (~${Math.abs(Math.round(yaw))}° / 25°)`
+  return {ready:false,message:short,yaw:Math.round(yaw)}
+ }
+ if([10,152,234,454].some(i=>[marks[i].x,marks[i].y].some(v=>v<.015||v>.985))){
+  return {ready:false,message:'Afaste um pouco o rosto',yaw:Math.round(yaw)}
+ }
+ return {ready:true,message:`Posição ideal · ${Math.abs(Math.round(yaw))}°`,yaw:Math.round(yaw)}
+}
+
 // Sample at a common eye-to-eye scale. Count small isolated dark extrema only.
 // This is a photographic descriptor, not a count of anatomical pores.
 function patch(pixels:Uint8ClampedArray,w:number,h:number,x:number,y:number,rx:number,ry:number):Region{

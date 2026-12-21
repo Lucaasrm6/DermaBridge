@@ -1,7 +1,8 @@
 import {useEffect, useRef, useState} from 'react'
 import {Camera as Lens, ImagePlus, ScanFace, Check} from 'lucide-react'
 import Camera from './Camera'
-import {areas, combine, inspectFace, release, type Sample, type Scan} from '../lib/faceScan'
+import {ConfirmDialog} from './ConfirmDialog'
+import {areas, combine, inspectFace, livePoseCheck, preloadLandmarker, release, type Sample, type Scan} from '../lib/faceScan'
 import type {Entry, Profile} from '../lib/data'
 import {BACK_EVENT} from '../navigation'
 
@@ -28,21 +29,30 @@ export function Guided({
   const [showCamera, setShowCamera] = useState(false)
   const [file, setFile] = useState<File>()
   const [consent, setConsent] = useState(false)
+  const [confirmExit, setConfirmExit] = useState(false)
   const stepIndex = photos.length
 
-  useEffect(() => () => release(), [])
+  useEffect(() => {
+    void preloadLandmarker()
+    return () => release()
+  }, [])
 
   useEffect(() => {
     function handleBack(e: Event) {
       e.preventDefault()
       e.stopImmediatePropagation()
       if (document.querySelector('.camera [aria-busy=true]')) return
+      if (confirmExit) {
+        setConfirmExit(false)
+        return
+      }
       if (showCamera) setShowCamera(false)
-      else if (!stepIndex || confirm('Sair e descartar as capturas?')) close()
+      else if (!stepIndex) close()
+      else setConfirmExit(true)
     }
     window.addEventListener(BACK_EVENT, handleBack, true)
     return () => window.removeEventListener(BACK_EVENT, handleBack, true)
-  }, [showCamera, stepIndex, close])
+  }, [showCamera, stepIndex, confirmExit, close])
 
   if (showCamera) {
     return (
@@ -54,6 +64,7 @@ export function Guided({
         close={() => setShowCamera(false)}
         guideStep={titles[stepIndex]}
         instruction={tips[stepIndex]}
+        liveCheck={canvas => livePoseCheck(canvas, photos)}
         inspect={canvas => inspectFace(canvas, photos)}
         save={(entry, sample) => {
           if (!sample) return
@@ -78,7 +89,8 @@ export function Guided({
         <button
           className="link"
           onClick={() => {
-            if (!stepIndex || confirm('Descartar as capturas?')) close()
+            if (!stepIndex) close()
+            else setConfirmExit(true)
           }}
         >
           Sair
@@ -154,12 +166,30 @@ export function Guided({
           Refazer foto anterior
         </button>
       )}
+      <ConfirmDialog
+        options={
+          confirmExit
+            ? {
+                title: 'Descartar capturas?',
+                message: 'As fotos já capturadas nesta sessão do mapa facial serão perdidas.',
+                confirmLabel: 'Descartar e sair',
+                danger: true,
+              }
+            : null
+        }
+        onConfirm={() => {
+          setConfirmExit(false)
+          close()
+        }}
+        onCancel={() => setConfirmExit(false)}
+      />
     </article>
   )
 }
 
 function Mesh({scan}: {scan: Scan}) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const dragStartRef = useRef<{x: number; angle: number} | null>(null)
   const [angle, setAngle] = useState(0)
 
   useEffect(() => {
@@ -202,7 +232,29 @@ function Mesh({scan}: {scan: Scan}) {
 
   return (
     <div className="mesh">
-      <canvas width="640" height="560" ref={canvasRef} aria-label="Malha facial aproximada com 468 vértices" />
+      <canvas
+        width="640"
+        height="560"
+        ref={canvasRef}
+        aria-label="Malha facial aproximada com 468 vértices. Arraste para girar."
+        style={{touchAction: 'pan-y', cursor: 'grab'}}
+        onPointerDown={e => {
+          dragStartRef.current = {x: e.clientX, angle}
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={e => {
+          if (!dragStartRef.current) return
+          const delta = Math.round((e.clientX - dragStartRef.current.x) * 0.45)
+          setAngle(Math.max(-55, Math.min(55, dragStartRef.current.angle + delta)))
+        }}
+        onPointerUp={() => {
+          dragStartRef.current = null
+        }}
+        onPointerCancel={() => {
+          dragStartRef.current = null
+        }}
+      />
+      <p className="meshHint">Arraste a malha ou deslize abaixo para girar</p>
       <input
         type="range"
         aria-label="Girar rosto em graus"

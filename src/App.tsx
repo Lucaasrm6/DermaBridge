@@ -1,16 +1,17 @@
 import {useState, useEffect, useRef, useCallback} from 'react'
 import {
   Accessibility, ArrowLeft, ArrowRight, Camera as Lens, Droplets, Feather,
-  ChartNoAxesCombined, House, Printer, Sparkles, CalendarCheck, Sun, Trash2,
+  ChartNoAxesCombined, House, Moon, Printer, Sparkles, CalendarCheck, Sun, Trash2,
   CircleDotDashed, FileText, MapPin, ImagePlus,
 } from 'lucide-react'
 import {loadJournal, syncJournal, clearJournal} from './storage/journal'
-import {keys, readAccessible, readProfile, writeJson} from './storage/prefs'
+import {applyTheme, keys, readAccessible, readProfile, readTheme, writeJson, type ThemeMode} from './storage/prefs'
 import {routineKey} from './lib/calendar'
 import {type Spot, type Entry, type Profile, skin, goals} from './lib/data'
 import {BACK_EVENT, titles, type View} from './navigation'
-import {hideSplash} from './native'
+import {hideSplash, setNativeTheme} from './native'
 import {CommunityStatus, Share, useCommunity} from './components/Community'
+import {ConfirmDialog, type ConfirmOptions} from './components/ConfirmDialog'
 import {Daily, Zones} from './components/Daily'
 import {Guided, FaceReport} from './components/FaceMap'
 import {Feedback, examples} from './components/Feedback'
@@ -33,11 +34,14 @@ const FOCUS_ICONS = [Droplets, Sun, Feather, CircleDotDashed]
 const formatDateTime = (e: Entry) =>
   new Date(e.time).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'})
 
+type PendingConfirm = ConfirmOptions & {action: () => void}
+
 export default function App() {
   const [view, setView] = useState<View>('load')
   const [profile, setProfile] = useState<Profile>(blank)
   const [step, setStep] = useState(0)
   const [accessible, setAccessible] = useState(false)
+  const [theme, setTheme] = useState<ThemeMode>('light')
   const [entries, setEntries] = useState<Entry[]>([])
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [storageWarning, setStorageWarning] = useState('')
@@ -53,25 +57,37 @@ export default function App() {
   const [journalReady, setJournalReady] = useState(false)
   const [activeSpot, setActiveSpot] = useState<Spot>()
   const [pendingEntry, setPendingEntry] = useState<Entry>()
+  const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null)
 
   const originalProfile = useRef(blank)
   const cloud = useCommunity()
 
+  const applyView = useCallback((nextView: View) => {
+    if (nextView === 'newPhoto' && view !== 'camera') setPhotoFocus(undefined)
+    if (nextView !== 'camera') {
+      setInitialFile(undefined)
+      setActiveSpot(undefined)
+    }
+    if (nextView !== 'observations') setPendingEntry(undefined)
+    setView(nextView)
+    window.scrollTo(0, 0)
+  }, [view])
+
   const go = useCallback(
     (nextView: View) => {
-      if (view === 'observations' && nextView !== 'result' && !confirm('Descartar foto e observações?')) {
+      if (view === 'observations' && nextView !== 'result') {
+        setConfirmState({
+          title: 'Descartar foto e observações?',
+          message: 'A captura atual ainda não foi salva no histórico de pintas.',
+          confirmLabel: 'Descartar',
+          danger: true,
+          action: () => applyView(nextView),
+        })
         return
       }
-      if (nextView === 'newPhoto' && view !== 'camera') setPhotoFocus(undefined)
-      if (nextView !== 'camera') {
-        setInitialFile(undefined)
-        setActiveSpot(undefined)
-      }
-      if (nextView !== 'observations') setPendingEntry(undefined)
-      setView(nextView)
-      window.scrollTo(0, 0)
+      applyView(nextView)
     },
-    [view],
+    [view, applyView],
   )
 
   const startCamera = useCallback(
@@ -109,7 +125,7 @@ export default function App() {
     updateEntries([entry, ...entries])
     setSelectedIndex(0)
     setPendingEntry(undefined)
-    go('result')
+    applyView('result')
   }
 
   function cancelEdit() {
@@ -143,17 +159,27 @@ export default function App() {
 
   useEffect(() => {
     function handleBack(event: Event) {
+      if (confirmState) {
+        event.preventDefault()
+        setConfirmState(null)
+        return
+      }
       if (view === 'home' || view === 'load' || (view === 'join' && !editing)) return
       event.preventDefault()
       if (!document.querySelector('.camera [aria-busy=true]')) goBack()
     }
     window.addEventListener(BACK_EVENT, handleBack)
     return () => window.removeEventListener(BACK_EVENT, handleBack)
-  }, [view, editing, goBack])
+  }, [view, editing, confirmState, goBack])
 
   useEffect(() => {
     void (async () => {
       try {
+        const initialTheme = readTheme()
+        setTheme(initialTheme)
+        applyTheme(initialTheme)
+        setNativeTheme(initialTheme === 'dark')
+
         const saved = readProfile()
         setAccessible(readAccessible())
         try {
@@ -183,6 +209,18 @@ export default function App() {
     )
   }
 
+  function toggleTheme() {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    applyTheme(next)
+    setNativeTheme(next === 'dark')
+    try {
+      localStorage.setItem(keys.theme, next)
+    } catch {
+      // Ignore storage failure for non-critical UI preference.
+    }
+  }
+
   function finishProfile(data: Profile) {
     setProfile(data)
     persistPref(keys.profile, data)
@@ -191,7 +229,6 @@ export default function App() {
   }
 
   async function eraseAllData() {
-    if (!confirm('Apagar perfil, fotos e histórico pessoal deste aparelho, inclusive da versão anterior?')) return
     if (localStorage.getItem(keys.shared) && !(await cloud.withdraw())) {
       setStorageWarning('Reconecte para confirmar a retirada antes de apagar seus dados.')
       return
@@ -245,6 +282,16 @@ export default function App() {
     </button>
   )
 
+  const themeToggle = (
+    <button
+      className="themeBtn"
+      aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
+      onClick={toggleTheme}
+    >
+      {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+    </button>
+  )
+
   if (view === 'load') return <main className="empty" />
 
   if (view === 'faceMap') {
@@ -264,7 +311,7 @@ export default function App() {
         next={setStep}
         edit={editing}
         joining={view === 'join'}
-        mode={accessToggle}
+        mode={<div className="flex items-center gap-2">{themeToggle}{accessToggle}</div>}
         access={accessible}
         msg={storageWarning}
         go={go}
@@ -303,7 +350,7 @@ export default function App() {
           save={e => {
             if (activeSpot) {
               setPendingEntry({...e, spot: activeSpot})
-              go('observations')
+              applyView('observations')
             } else {
               saveEntry(e)
             }
@@ -327,7 +374,8 @@ export default function App() {
                   </button>
                 ))}
               </nav>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2">
+                {themeToggle}
                 {accessToggle}
                 <button aria-label="Abrir perfil" className="account" onClick={() => go('profile')}>
                   {profile.name.slice(0, 1).toUpperCase()}
@@ -448,6 +496,15 @@ export default function App() {
                       <dt>Abrir rotina em</dt>
                       <dd>{profile.period === 'am' ? 'Manhã' : profile.period === 'pm' ? 'Noite' : 'Automático'}</dd>
                     </div>
+                    <div>
+                      <dt>Aparência</dt>
+                      <dd>
+                        <button className="link inlineTheme" onClick={toggleTheme}>
+                          {theme === 'dark' ? <Moon size={16} /> : <Sun size={16} />}
+                          {theme === 'dark' ? 'Tema escuro (toque para claro)' : 'Tema claro (toque para escuro)'}
+                        </button>
+                      </dd>
+                    </div>
                   </dl>
                 </section>
 
@@ -462,11 +519,15 @@ export default function App() {
                   {examples(entries).length > 0 && (
                     <button
                       className="link"
-                      onClick={() => {
-                        if (confirm('Retirar todas as respostas do treino e manter as fotos?')) {
-                          updateEntries(entries.map(e => ({...e, vote: undefined})))
-                        }
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: 'Limpar treinamento pessoal?',
+                          message: 'Suas respostas de treino serão removidas, mantendo todas as fotos no diário.',
+                          confirmLabel: 'Limpar treino',
+                          danger: true,
+                          action: () => updateEntries(entries.map(e => ({...e, vote: undefined}))),
+                        })
+                      }
                     >
                       Limpar treinamento pessoal
                     </button>
@@ -483,7 +544,19 @@ export default function App() {
                   </details>
                 </section>
 
-                <button className="link danger" onClick={() => void eraseAllData()}>
+                <button
+                  className="link danger"
+                  onClick={() =>
+                    setConfirmState({
+                      title: 'Apagar todos os dados?',
+                      message:
+                        'Perfil, fotos, rotina e histórico pessoal deste aparelho serão apagados permanentemente.',
+                      confirmLabel: 'Apagar tudo',
+                      danger: true,
+                      action: () => void eraseAllData(),
+                    })
+                  }
+                >
                   <Trash2 />Apagar meus dados
                 </button>
               </>
@@ -534,13 +607,20 @@ export default function App() {
                     </button>
                     <button
                       className="link danger"
-                      onClick={() => {
-                        if (confirm('Excluir foto e resposta pessoal? Para retirar a contribuição coletiva, use Perfil.')) {
-                          updateEntries(entries.filter(e => e !== entry))
-                          setSelectedIndex(0)
-                          go('evolution')
-                        }
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: 'Excluir esta foto?',
+                          message:
+                            'A foto e sua resposta pessoal serão removidas. Para retirar a contribuição coletiva, acesse Perfil.',
+                          confirmLabel: 'Excluir foto',
+                          danger: true,
+                          action: () => {
+                            updateEntries(entries.filter(e => e !== entry))
+                            setSelectedIndex(0)
+                            go('evolution')
+                          },
+                        })
+                      }
                     >
                       <Trash2 />Excluir foto
                     </button>
@@ -555,6 +635,16 @@ export default function App() {
           </article>
         </>
       )}
+
+      <ConfirmDialog
+        options={confirmState}
+        onConfirm={() => {
+          const action = confirmState?.action
+          setConfirmState(null)
+          action?.()
+        }}
+        onCancel={() => setConfirmState(null)}
+      />
     </main>
   )
 }

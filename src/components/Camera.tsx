@@ -1,9 +1,12 @@
 import {useState, useEffect, useRef, useCallback} from 'react'
-import {X, SwitchCamera, ImagePlus, Sun, Volume2, VolumeX, Camera as Lens, LoaderCircle} from 'lucide-react'
+import {
+  X, SwitchCamera, ImagePlus, Sun, Volume2, VolumeX,
+  Camera as Lens, LoaderCircle, Sparkles, CheckCircle2,
+} from 'lucide-react'
 import type {FaceDetector} from '@mediapipe/tasks-vision'
 import {Mascot} from './Smile'
 import type {Entry} from '../lib/data'
-import type {Sample} from '../lib/faceScan'
+import type {LivePose, Sample} from '../lib/faceScan'
 import {classify} from '../lib/model'
 
 let pendingDetector: Promise<FaceDetector> | undefined
@@ -22,20 +25,25 @@ function loadDetector() {
     }))
 }
 
-function checkFraming(model: FaceDetector, source: HTMLCanvasElement) {
+function checkFraming(model: FaceDetector, source: HTMLCanvasElement): LivePose {
   const faces = model.detect(source).detections
   const box = faces[0]?.boundingBox
-  if (!box || faces.length !== 1) return 'Enquadre um rosto'
+  if (!box || faces.length !== 1) return {ready: false, message: 'Enquadre um rosto'}
   if (
     Math.abs((box.originX + box.width / 2) / source.width - 0.5) > 0.14 ||
     Math.abs((box.originY + box.height / 2) / source.height - 0.5) > 0.16
   ) {
-    return 'Centralize o rosto'
+    return {ready: false, message: 'Centralize o rosto'}
   }
-  return box.width / source.width < 0.34 ? 'Aproxime o rosto' : 'Rosto centralizado'
+  if (box.width / source.width < 0.34) return {ready: false, message: 'Aproxime o rosto'}
+  return {ready: true, message: 'Rosto centralizado'}
 }
 
-function frameCanvas(src: HTMLVideoElement | HTMLImageElement, maxSize = 1024) {
+function drawFrame(
+  src: HTMLVideoElement | HTMLImageElement,
+  target?: HTMLCanvasElement,
+  maxSize = 1024,
+) {
   const live = src instanceof HTMLVideoElement
   let w = live ? src.videoWidth : src.naturalWidth
   let h = live ? src.videoHeight : src.naturalHeight
@@ -52,16 +60,20 @@ function frameCanvas(src: HTMLVideoElement | HTMLImageElement, maxSize = 1024) {
     }
   }
   const scale = Math.min(1, maxSize / Math.max(w, h))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
-  canvas.getContext('2d')!.drawImage(src, x, y, w, h, 0, 0, canvas.width, canvas.height)
+  const canvas = target ?? document.createElement('canvas')
+  const nextW = Math.max(1, Math.round(w * scale))
+  const nextH = Math.max(1, Math.round(h * scale))
+  if (canvas.width !== nextW) canvas.width = nextW
+  if (canvas.height !== nextH) canvas.height = nextH
+  canvas.getContext('2d', {willReadFrequently: true})!.drawImage(src, x, y, w, h, 0, 0, nextW, nextH)
   return canvas
 }
 
 function measureBrightness(canvas: HTMLCanvasElement) {
   const {width: w, height: h} = canvas
-  const data = canvas.getContext('2d')!.getImageData(w * 0.2, h * 0.2, Math.max(1, w * 0.6), Math.max(1, h * 0.6)).data
+  const data = canvas
+    .getContext('2d', {willReadFrequently: true})!
+    .getImageData(w * 0.2, h * 0.2, Math.max(1, w * 0.6), Math.max(1, h * 0.6)).data
   let sum = 0
   for (let i = 0; i < data.length; i += 4) {
     sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
@@ -80,9 +92,12 @@ export function speak(text: string) {
   window.speechSynthesis.speak(msg)
 }
 
+const AUTO_FRAMES = 4
+
 export default function Camera({
   sideView,
   inspect,
+  liveCheck,
   guideStep,
   instruction,
   initial,
@@ -94,6 +109,7 @@ export default function Camera({
 }: {
   sideView?: boolean
   inspect?: (canvas: HTMLCanvasElement) => Promise<Sample>
+  liveCheck?: (canvas: HTMLCanvasElement) => Promise<LivePose>
   guideStep?: string
   instruction?: string
   initial?: File
@@ -106,21 +122,31 @@ export default function Camera({
   const videoRef = useRef<HTMLVideoElement>(null)
   const galleryRef = useRef<HTMLInputElement>(null)
   const nativeRef = useRef<HTMLInputElement>(null)
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const liveCheckRef = useRef(liveCheck)
+
+  useEffect(() => {
+    liveCheckRef.current = liveCheck
+  }, [liveCheck])
 
   const area = goal === 3
   const [rear, setRear] = useState(area)
   const [voice, setVoice] = useState(access)
+  const [autoCapture, setAutoCapture] = useState(false)
+  const [stability, setStability] = useState(0)
+  const [flashing, setFlashing] = useState(false)
   const [photo, setPhoto] = useState('')
   const [error, setError] = useState('')
   const [failure, setFailure] = useState('')
   const [ready, setReady] = useState(false)
   const [retry, setRetry] = useState(0)
   const [lux, setLux] = useState(-1)
-  const [faceStatus, setFaceStatus] = useState('Iniciando detector')
+  const [poseState, setPoseState] = useState<LivePose>({ready: false, message: 'Iniciando detector'})
   const [busy, setBusy] = useState(false)
   const [importing, setImporting] = useState(!!initial)
   const [galleryOnly, setGalleryOnly] = useState(!!initial)
   const [ghost, setGhost] = useState(false)
+  const [ghostOpacity, setGhostOpacity] = useState(38)
 
   const capture = useCallback(
     (src: HTMLImageElement | HTMLVideoElement) => {
@@ -128,9 +154,14 @@ export default function Camera({
         setError('Aguarde a câmera ficar pronta.')
         return
       }
-      const pic = frameCanvas(src, inspect ? 1600 : 1024)
-      setPhoto(pic.toDataURL('image/jpeg', inspect ? 0.94 : 0.8))
+      if (src instanceof HTMLVideoElement) {
+        setFlashing(true)
+        window.setTimeout(() => setFlashing(false), 180)
+      }
+      const pic = drawFrame(src, undefined, inspect ? 1600 : 1024)
+      setPhoto(pic.toDataURL('image/jpeg', inspect ? 0.94 : 0.82))
       setError('')
+      setStability(0)
       setLux(measureBrightness(pic))
     },
     [inspect],
@@ -162,23 +193,72 @@ export default function Camera({
     if (photo || importing || galleryOnly) return
     let stopped = false
     let stream: MediaStream | undefined
-    let timer: number | undefined
+    let rafId = 0
+    let timeoutId = 0
     let model: FaceDetector | undefined
     const el = videoRef.current!
+    if (!previewCanvasRef.current) previewCanvasRef.current = document.createElement('canvas')
+    const scratch = previewCanvasRef.current
 
     setReady(false)
     setFailure('')
     setLux(-1)
-    setFaceStatus('Iniciando detector')
+    setStability(0)
+    setPoseState({ready: area, message: area ? 'Área livre' : 'Iniciando detector'})
 
-    if (!area && !sideView) {
+    if (!area && !liveCheckRef.current && !sideView) {
       loadDetector()
         .then(m => {
           model = m
         })
         .catch(() => {
-          if (!stopped) setFaceStatus('Guia manual')
+          if (!stopped) setPoseState({ready: true, message: 'Guia manual'})
         })
+    }
+
+    async function tick(ticks: number) {
+      if (stopped) return
+      if (el.readyState < 2 || el.videoWidth < 64 || el.videoHeight < 64) {
+        setReady(false)
+        if (ticks > 36) {
+          stream?.getTracks().forEach(t => t.stop())
+          setFailure('Sem imagem válida. Tente novamente ou use a galeria.')
+          return
+        }
+        timeoutId = window.setTimeout(() => {
+          rafId = requestAnimationFrame(() => void tick(ticks + 1))
+        }, 240)
+        return
+      }
+
+      setReady(true)
+      const pic = drawFrame(el, scratch, liveCheckRef.current ? 480 : 320)
+      const currentLux = measureBrightness(pic)
+      setLux(currentLux)
+
+      if (liveCheckRef.current) {
+        try {
+          const live = await liveCheckRef.current(pic)
+          if (!stopped) setPoseState(live)
+        } catch {
+          if (!stopped) setPoseState({ready: true, message: 'Guia manual'})
+        }
+      } else if (model) {
+        try {
+          setPoseState(checkFraming(model, pic))
+        } catch {
+          model = undefined
+          setPoseState({ready: true, message: 'Guia manual'})
+        }
+      } else if (area) {
+        setPoseState({ready: true, message: 'Centralize na marcação'})
+      }
+
+      if (!stopped) {
+        timeoutId = window.setTimeout(() => {
+          rafId = requestAnimationFrame(() => void tick(0))
+        }, 220)
+      }
     }
 
     async function openCamera() {
@@ -193,7 +273,11 @@ export default function Camera({
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
-          video: {facingMode: {ideal: rear ? 'environment' : 'user'}, width: {ideal: 1600}, height: {ideal: 1200}},
+          video: {
+            facingMode: {ideal: rear ? 'environment' : 'user'},
+            width: {ideal: 1600},
+            height: {ideal: 1200},
+          },
         })
         if (stopped) {
           stream.getTracks().forEach(t => t.stop())
@@ -202,30 +286,7 @@ export default function Camera({
         el.srcObject = stream
         await el.play()
         if (stopped) return
-        let ticks = 0
-        timer = window.setInterval(() => {
-          if (el.readyState < 2 || el.videoWidth < 64 || el.videoHeight < 64) {
-            setReady(false)
-            if (++ticks > 18) {
-              clearInterval(timer)
-              stream?.getTracks().forEach(t => t.stop())
-              setFailure('Sem imagem válida. Tente novamente ou use a galeria.')
-            }
-            return
-          }
-          ticks = 0
-          setReady(true)
-          const pic = frameCanvas(el, 320)
-          setLux(measureBrightness(pic))
-          if (model) {
-            try {
-              setFaceStatus(checkFraming(model, pic))
-            } catch {
-              model = undefined
-              setFaceStatus('Guia manual')
-            }
-          }
-        }, 500)
+        rafId = requestAnimationFrame(() => void tick(0))
       } catch (e) {
         stream?.getTracks().forEach(t => t.stop())
         if (!stopped) {
@@ -241,13 +302,36 @@ export default function Camera({
     void openCamera()
     return () => {
       stopped = true
-      clearInterval(timer)
+      cancelAnimationFrame(rafId)
+      clearTimeout(timeoutId)
       stream?.getTracks().forEach(t => t.stop())
       el.srcObject = null
     }
   }, [rear, photo, retry, importing, galleryOnly, area, sideView])
 
   const goodLight = lux >= 68 && lux <= 206
+  const aligned = ready && goodLight && poseState.ready
+
+  // Track stability frames when Auto Capture is enabled.
+  useEffect(() => {
+    if (!autoCapture || photo || !ready || failure) {
+      setStability(0)
+      return
+    }
+    if (!aligned) {
+      setStability(0)
+      return
+    }
+    const id = window.setTimeout(() => {
+      if (stability + 1 >= AUTO_FRAMES) {
+        if (videoRef.current) capture(videoRef.current)
+      } else {
+        setStability(s => s + 1)
+      }
+    }, 280)
+    return () => clearTimeout(id)
+  }, [autoCapture, aligned, stability, photo, ready, failure, capture])
+
   const guide = photo
     ? 'Foto pronta. Confira antes de continuar.'
     : galleryOnly
@@ -261,14 +345,14 @@ export default function Camera({
               ? 'Muita luz direta. Vire um pouco o rosto.'
               : area
                 ? 'Iluminação ideal. Centralize a área e clique para capturar.'
-                : faceStatus === 'Rosto centralizado' || faceStatus === 'Guia manual'
-                  ? 'Iluminação ideal. Mantenha o rosto no centro e clique para capturar.'
-                  : `Iluminação ideal. ${faceStatus}`)
+                : poseState.ready
+                  ? `${poseState.message}. Mantenha firme e capture.`
+                  : poseState.message)
 
   useEffect(() => {
-    if (voice) speak(!photo && !failure && instruction && goodLight ? instruction : guide)
+    if (voice) speak(!photo && !failure && instruction && goodLight && poseState.ready ? instruction : guide)
     return () => window.speechSynthesis?.cancel()
-  }, [voice, guide, instruction, photo, failure, goodLight])
+  }, [voice, guide, instruction, photo, failure, goodLight, poseState.ready])
 
   async function analyze() {
     setBusy(true)
@@ -277,7 +361,7 @@ export default function Camera({
       const img = new Image()
       img.src = photo
       await img.decode()
-      const pic = frameCanvas(img, inspect ? 1600 : 1024)
+      const pic = drawFrame(img, undefined, inspect ? 1600 : 1024)
       const brightnessValue = measureBrightness(pic)
       if (!area && (brightnessValue < 48 || brightnessValue > 218)) {
         throw new Error('Ajuste a iluminação e faça outra foto.')
@@ -302,8 +386,11 @@ export default function Camera({
     }
   }
 
+  const guideStroke = aligned ? '#34d399' : lux >= 0 && !goodLight ? '#fbbf24' : '#ffffff'
+
   return (
     <div className={photo ? 'camera preview' : 'camera'}>
+      {flashing && <div className="cameraFlash" aria-hidden="true" />}
       {importing && <p role="status">Abrindo imagem…</p>}
       {photo ? (
         <img src={photo} alt="Prévia da captura" />
@@ -311,11 +398,20 @@ export default function Camera({
         <video ref={videoRef} autoPlay playsInline muted style={{transform: rear ? '' : 'scaleX(-1)'}} />
       )}
       {!photo && reference && ghost && ready && (
-        <img style={{opacity: 0.35, objectFit: 'cover', height: '100%'}} src={reference} alt="Referência" />
+        <img
+          style={{opacity: ghostOpacity / 100, objectFit: 'cover', height: '100%'}}
+          src={reference}
+          alt="Referência"
+        />
       )}
       {!galleryOnly && !importing && !photo && !failure && (
-        <svg className="guide" viewBox="0 0 300 390">
-          <g fill="none" stroke="white" strokeWidth="2" strokeDasharray="9 6">
+        <svg className={aligned ? 'guide aligned' : 'guide'} viewBox="0 0 300 390">
+          <g
+            fill="none"
+            stroke={guideStroke}
+            strokeWidth={aligned ? '3.5' : '2.2'}
+            strokeDasharray={aligned ? undefined : '9 6'}
+          >
             {area ? (
               <rect x="10" y="55" width="280" height="280" rx="24" />
             ) : (
@@ -328,21 +424,49 @@ export default function Camera({
         <button aria-label="Fechar câmera" disabled={busy} onClick={close}>
           <X />
         </button>
-        {area ? 'Pinta / Área específica' : guideStep || 'Rosto'}
-        <button
-          aria-label="Guia por voz"
-          aria-pressed={voice}
-          onClick={() => {
-            if (!window.speechSynthesis) {
-              setError('Voz indisponível neste navegador.')
-              return
-            }
-            setVoice(!voice)
-          }}
-        >
-          {voice ? <Volume2 /> : <VolumeX />}
-        </button>
+        <span className="camTitle">{area ? 'Pinta / Área específica' : guideStep || 'Rosto'}</span>
+        <div className="topActions">
+          {!photo && !failure && !area && (
+            <button
+              aria-label="Captura automática ao alinhar"
+              aria-pressed={autoCapture}
+              className={autoCapture ? 'autoBtn active' : 'autoBtn'}
+              onClick={() => setAutoCapture(!autoCapture)}
+            >
+              <Sparkles size={17} />
+              <span>Auto</span>
+            </button>
+          )}
+          <button
+            aria-label="Guia por voz"
+            aria-pressed={voice}
+            onClick={() => {
+              if (!window.speechSynthesis) {
+                setError('Voz indisponível neste navegador.')
+                return
+              }
+              setVoice(!voice)
+            }}
+          >
+            {voice ? <Volume2 /> : <VolumeX />}
+          </button>
+        </div>
       </div>
+
+      {!photo && !failure && !galleryOnly && !importing && (
+        <div className="hudChips" aria-hidden="true">
+          <span className={lux < 0 ? 'chip' : goodLight ? 'chip ok' : 'chip warn'}>
+            <Sun size={14} />
+            {lux < 0 ? 'Medindo luz…' : lightLabel(lux)}
+          </span>
+          {!area && (
+            <span className={poseState.ready ? 'chip ok' : 'chip'}>
+              <CheckCircle2 size={14} />
+              {poseState.message}
+            </span>
+          )}
+        </div>
+      )}
 
       {galleryOnly && !importing && !photo && (
         <div className="fallback">
@@ -416,14 +540,32 @@ export default function Camera({
         ) : (
           <>
             {reference && (
-              <button onClick={() => setGhost(!ghost)}>
-                {ghost ? 'Ocultar referência' : 'Sobrepor foto anterior'}
-              </button>
+              <div className="ghostControls">
+                <button onClick={() => setGhost(!ghost)}>
+                  {ghost ? 'Ocultar referência' : 'Sobrepor foto anterior'}
+                </button>
+                {ghost && (
+                  <label className="ghostSlider">
+                    <span>Opacidade {ghostOpacity}%</span>
+                    <input
+                      type="range"
+                      min={15}
+                      max={75}
+                      value={ghostOpacity}
+                      onChange={e => setGhostOpacity(+e.target.value)}
+                    />
+                  </label>
+                )}
+              </div>
             )}
             {!failure && (
               <div role="status">
                 <Sun color={goodLight ? '#86efac' : '#fcd34d'} />
-                {instruction && goodLight ? instruction : guide}
+                {autoCapture && aligned
+                  ? `Mantendo posição… ${Math.min(100, Math.round(((stability + 1) / AUTO_FRAMES) * 100))}%`
+                  : instruction && aligned
+                    ? instruction
+                    : guide}
               </div>
             )}
             <div className="controls">
@@ -431,11 +573,20 @@ export default function Camera({
                 <ImagePlus />Galeria
               </button>
               <button
-                className="shutter"
+                className={aligned ? 'shutter aligned' : 'shutter'}
                 disabled={!ready}
                 aria-label="Capturar"
                 onClick={() => capture(videoRef.current!)}
-              />
+              >
+                {autoCapture && stability > 0 && (
+                  <span
+                    className="autoRing"
+                    style={{
+                      background: `conic-gradient(#34d399 ${(stability / AUTO_FRAMES) * 360}deg, transparent 0)`,
+                    }}
+                  />
+                )}
+              </button>
               <button
                 onClick={() => {
                   setReady(false)
