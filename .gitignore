@@ -1,10 +1,11 @@
-.next/
-out/
+dist/
 node_modules/
+public/wasm/
 .env*
+!.env.example
 *.tsbuildinfo
-next-env.d.ts
 *.apk
+*.aab
 *.idsig
 *.jks
 *.keystore
@@ -17,6 +18,12 @@ private/
 *.log
 .DS_Store
 
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
 
 # Local MCP configuration and linked Supabase state
 .mcp.json

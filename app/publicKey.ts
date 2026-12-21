@@ -1,1 +1,0 @@
-export const key="sb_publishable_2bjS3BmRc0ncE1iMpLQ_Lw_T7sbV3ux"

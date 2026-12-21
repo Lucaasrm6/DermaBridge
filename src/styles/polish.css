@@ -1,0 +1,484 @@
+/* Visual refinements, live video HUD, confirm dialog, and dark theme. */
+
+:root {
+  --surface: #ffffff;
+  --surface-soft: #edf4fc;
+  --surface-subtle: #f5f9fd;
+  --border: #dfeaf5;
+  --shadow-card: 0 8px 24px #18426b0b;
+}
+
+/* Header utility buttons */
+.themeBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+}
+
+.inlineTheme {
+  margin: 4px 0 0;
+  min-height: 36px;
+  justify-content: start;
+}
+
+/* Card & control polish */
+.shell section,
+.shell .row {
+  border-color: var(--border);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.shell .row:hover {
+  border-color: #b7d3ec;
+}
+
+.primary {
+  box-shadow: 0 6px 18px #0968d42b;
+}
+
+.primary:not(:disabled):active {
+  transform: translateY(1px) scale(0.99);
+}
+
+.metric div {
+  height: 10px;
+  overflow: hidden;
+}
+
+.metric i {
+  background: linear-gradient(90deg, #0ea5e9, #0666c5);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.meshHint {
+  text-align: center;
+  font-size: 0.8em;
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+
+/* Live video scanner HUD */
+.camera .top {
+  gap: 10px;
+  z-index: 4;
+}
+
+.camTitle {
+  flex: 1;
+  text-align: center;
+  font-size: 0.96em;
+  text-shadow: 0 1px 6px #0008;
+}
+
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.camera .top button {
+  background: #0a1c2ecc;
+  backdrop-filter: blur(10px);
+  border: 1px solid #ffffff24;
+  min-height: 44px;
+}
+
+.autoBtn {
+  padding: 0 14px !important;
+  font-size: 0.8em;
+  gap: 6px;
+}
+
+.autoBtn.active {
+  background: #059669d9 !important;
+  border-color: #6ee7b788 !important;
+  color: #ffffff;
+}
+
+.hudChips {
+  position: absolute;
+  top: calc(max(env(safe-area-inset-top), 16px) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(92%, 460px);
+  z-index: 3;
+  pointer-events: none;
+}
+
+.hudChips .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78em;
+  font-weight: 700;
+  color: #e2eef9;
+  background: #081829b8;
+  backdrop-filter: blur(10px);
+  border: 1px solid #ffffff22;
+}
+
+.hudChips .chip.ok {
+  background: #064e3bd9;
+  border-color: #34d39988;
+  color: #d1fae5;
+}
+
+.hudChips .chip.warn {
+  background: #78350fd9;
+  border-color: #fbbf2488;
+  color: #fef3c7;
+}
+
+.guide {
+  transition: filter 0.25s ease;
+}
+
+.guide.aligned {
+  filter: drop-shadow(0 0 12px #34d39988);
+}
+
+.cameraFlash {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 9;
+  pointer-events: none;
+  animation: camflash 0.18s ease-out forwards;
+}
+
+@keyframes camflash {
+  from { opacity: 0.65; }
+  to { opacity: 0; }
+}
+
+.camera .bottom [role='status'],
+.camera .bottom p {
+  background: #0b1c2ed4;
+  backdrop-filter: blur(12px);
+  border: 1px solid #ffffff1c;
+}
+
+.shutter {
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.25s ease;
+}
+
+.shutter.aligned {
+  box-shadow: 0 0 0 4px #34d39955;
+}
+
+.autoRing {
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  pointer-events: none;
+}
+
+.ghostControls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ghostControls > button {
+  padding: 10px 14px;
+  background: #143249d4;
+  backdrop-filter: blur(8px);
+  border-radius: 14px;
+  border: 1px solid #ffffff22;
+}
+
+.ghostSlider {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px !important;
+  background: #0b1c2ed4;
+  border-radius: 14px;
+  font-size: 0.8em;
+}
+
+.ghostSlider span {
+  white-space: nowrap;
+}
+
+.ghostSlider input {
+  flex: 1;
+}
+
+/* Custom in-app confirmation modal */
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #0714237a;
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.dialogCard {
+  width: min(100%, 400px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 22px;
+  box-shadow: 0 22px 48px #0718293b;
+  animation: dialogIn 0.18s ease-out;
+}
+
+@keyframes dialogIn {
+  from { opacity: 0; transform: scale(0.95) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.dialogHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.dialogBadge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #ffe8eb;
+  color: #be2535;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.dialogCard h2 {
+  font-size: 1.15em;
+  margin: 0;
+}
+
+.dialogCard p {
+  font-size: 0.92em;
+  margin: 0 0 20px;
+}
+
+.dialogActions {
+  display: flex;
+  gap: 10px;
+}
+
+.dialogActions button {
+  flex: 1;
+  min-height: 48px;
+  border-radius: 15px;
+  font-size: 0.93em;
+}
+
+.dialogCancel {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.dialogConfirm {
+  background: var(--blue);
+  color: #ffffff;
+}
+
+.dialogConfirm.danger {
+  background: #c82a3b;
+}
+
+/* Dark theme */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --blue: #52a9ff;
+  --ink: #eaf2fb;
+  --muted: #9eb6cf;
+  --line: #213750;
+  --surface: #122236;
+  --surface-soft: #1a2f49;
+  --surface-subtle: #0b1929;
+  --border: #223952;
+  --shadow-card: 0 8px 24px #030b1442;
+}
+
+html[data-theme='dark'] body {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+html[data-theme='dark'] .welcome,
+html[data-theme='dark'] .empty,
+html[data-theme='dark'] .joining {
+  background: var(--surface-subtle);
+}
+
+html[data-theme='dark'] .sky:before {
+  background: linear-gradient(to top, #123452 0%, #0d263d 60%, #0b1929 100%);
+}
+
+html[data-theme='dark'] .home header,
+html[data-theme='dark'] .morning {
+  background: #102a46;
+}
+
+html[data-theme='dark'] .home:has(.evening) header,
+html[data-theme='dark'] .evening {
+  background: #11223d;
+}
+
+html[data-theme='dark'] .hello time {
+  color: #b7d3ee;
+}
+
+html[data-theme='dark'] nav {
+  background: #0f1e30;
+  border-color: var(--border);
+}
+
+html[data-theme='dark'] nav button[aria-current]:not(.central) {
+  background: #19314d;
+  color: #79bfff;
+}
+
+html[data-theme='dark'] .central svg {
+  border-color: #0f1e30;
+}
+
+html[data-theme='dark'] .shell section,
+html[data-theme='dark'] .shell .row,
+html[data-theme='dark'] .answer,
+html[data-theme='dark'] .choices button,
+html[data-theme='dark'] .shortcuts button,
+html[data-theme='dark'] figure,
+html[data-theme='dark'] .account,
+html[data-theme='dark'] .titlebar button,
+html[data-theme='dark'] .month button {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--ink);
+}
+
+html[data-theme='dark'] .answer[aria-pressed='true'],
+html[data-theme='dark'] .choices button[aria-pressed='true'] {
+  background: #163454;
+  border-color: var(--blue);
+  color: #eaf2fb;
+}
+
+html[data-theme='dark'] .segment {
+  background: #162a42;
+}
+
+html[data-theme='dark'] .segment button {
+  color: #a6bed6;
+}
+
+html[data-theme='dark'] .segment button[aria-pressed='true'] {
+  background: #213d5e;
+  color: #7ac1ff;
+}
+
+html[data-theme='dark'] .week button {
+  color: #d6e6f7;
+}
+
+html[data-theme='dark'] .week button:disabled {
+  color: #5b7490;
+}
+
+html[data-theme='dark'] .week [aria-pressed='true'] {
+  background: #1b72cc;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .product {
+  border-color: #1e334a;
+}
+
+html[data-theme='dark'] .product small,
+html[data-theme='dark'] .shortcuts small {
+  color: var(--muted);
+}
+
+html[data-theme='dark'] .product i,
+html[data-theme='dark'] .answer i {
+  background: #0d1c2d;
+  border-color: #345272;
+}
+
+html[data-theme='dark'] .shell label input:not([type='checkbox']),
+html[data-theme='dark'] .shell select,
+html[data-theme='dark'] .shell textarea,
+html[data-theme='dark'] .welcome label span {
+  background: #0d1c2d;
+  border-color: #294461;
+  color: var(--ink);
+}
+
+html[data-theme='dark'] .shell .pick,
+html[data-theme='dark'] .compareAction {
+  background: #173454;
+  color: #84c5ff;
+}
+
+html[data-theme='dark'] .shell .network,
+html[data-theme='dark'] .mesh {
+  background: #132c46;
+}
+
+html[data-theme='dark'] .warning,
+html[data-theme='dark'] .amarelo {
+  background: #36280d;
+  border-color: #6b4e16;
+  color: #fde3a7;
+}
+
+html[data-theme='dark'] .metric div {
+  background: #1a3048;
+}
+
+html[data-theme='dark'] .dial svg {
+  stroke: #213a54;
+}
+
+html[data-theme='dark'] .primary:disabled {
+  background: #1c3148;
+  color: #6f8aa6;
+}
+
+html[data-theme='dark'] .link.danger {
+  color: #ff7b88;
+}
+
+html[data-theme='dark'] .dialogBadge {
+  background: #3e1921;
+  color: #ff7b88;
+}
+
+html[data-theme='dark'] .access i {
+  background: #28425e;
+}
+
+html[data-theme='dark'] .access[aria-checked='true'] {
+  background: #1b72cc;
+}
+
+@media (min-width: 661px) {
+  html[data-theme='dark'] .home header {
+    background: var(--surface) !important;
+  }
+}
